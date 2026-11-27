@@ -1,0 +1,57 @@
+diff --git a/ggml/src/ggml-metal/ggml-metal-device.m b/ggml/src/ggml-metal/ggml-metal-device.m
+index 4f27b0df0..a25db1a4e 100644
+--- a/ggml/src/ggml-metal/ggml-metal-device.m
++++ b/ggml/src/ggml-metal/ggml-metal-device.m
+@@ -97,6 +97,7 @@ void ggml_metal_pipeline_free(ggml_metal_pipeline_t pipeline) {
+ }
+ 
+ int ggml_metal_pipeline_max_theads_per_threadgroup(struct ggml_metal_pipeline_with_params pipeline) {
++    GGML_ASSERT(pipeline.pipeline != NULL && "Metal pipeline unavailable: check kernel compilation diagnostics");
+     return pipeline.pipeline->obj.maxTotalThreadsPerThreadgroup;
+ }
+ 
+diff --git a/ggml/src/ggml-metal/ggml-metal-ops.cpp b/ggml/src/ggml-metal/ggml-metal-ops.cpp
+index 4e4463d00..6104d6581 100644
+--- a/ggml/src/ggml-metal/ggml-metal-ops.cpp
++++ b/ggml/src/ggml-metal/ggml-metal-ops.cpp
+@@ -4168,9 +4168,10 @@ int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
+         // sparse: the index lists are per query row, so a threadgroup can share KV with Q == 1 only
+         auto cfg = use_sparse
+                 ? ggml_metal_tuning::fa_vec_baseline_cfg((int) ne00, (int) ne20)
+-                : ggml_metal_tuning::fa_vec_pick(
++                : ggml_metal_tuning::fa_vec_pick_kv(
+                           props_dev->gpu_family,
+                           (int) op->src[1]->type,
++                          (int) op->src[2]->type,
+                           (int) ne00, (int) ne20,   // dk, dv (ne00 == dk for FA)
+                           ne11, ne01);
+ 
+diff --git a/ggml/src/ggml-metal/ggml-metal-tuning.cpp b/ggml/src/ggml-metal/ggml-metal-tuning.cpp
+index 0fe50277e..23e592a60 100644
+--- a/ggml/src/ggml-metal/ggml-metal-tuning.cpp
++++ b/ggml/src/ggml-metal/ggml-metal-tuning.cpp
+@@ -1172,4 +1172,12 @@ fa_vec_cfg_t fa_vec_pick(int gpu_family, int dtype, int dk, int dv, int64_t ne11
+     return baseline;
+ }
+ 
++fa_vec_cfg_t fa_vec_pick_kv(int gpu_family, int dtype_k, int dtype_v, int dk, int dv, int64_t ne11, int64_t ne01) {
++    const bool turbo = dtype_k == GGML_TYPE_TURBO2_0 || dtype_k == GGML_TYPE_TURBO3_0 || dtype_k == GGML_TYPE_TURBO4_0;
++    if (dtype_k != dtype_v || turbo) {
++        return fa_vec_baseline_cfg(dk, dv);
++    }
++    return fa_vec_pick(gpu_family, dtype_k, dk, dv, ne11, ne01);
++}
++
+ }  // namespace ggml_metal_tuning
+diff --git a/ggml/src/ggml-metal/ggml-metal-tuning.h b/ggml/src/ggml-metal/ggml-metal-tuning.h
+index d36a0b639..1440cdfe0 100644
+--- a/ggml/src/ggml-metal/ggml-metal-tuning.h
++++ b/ggml/src/ggml-metal/ggml-metal-tuning.h
+@@ -72,4 +72,7 @@ fa_vec_cfg_t fa_vec_baseline_cfg(int dk, int dv);
+ // Keyed by Apple GPU family; an untuned family matches no row and gets the baseline.
+ fa_vec_cfg_t fa_vec_pick(int gpu_family, int dtype, int dk, int dv, int64_t ne11, int64_t ne01);
+ 
++// TurboQuant kernels only instantiate the baseline Q/NE variant.
++fa_vec_cfg_t fa_vec_pick_kv(int gpu_family, int dtype_k, int dtype_v, int dk, int dv, int64_t ne11, int64_t ne01);
++
+ }  // namespace ggml_metal_tuning

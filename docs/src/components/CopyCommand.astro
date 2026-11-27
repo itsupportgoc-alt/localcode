@@ -1,0 +1,79 @@
+---
+/**
+ * A copyable one-line command. Progressive enhancement: without JS it is
+ * still readable, selectable text.
+ */
+interface Props {
+  command: string;
+  label?: string;
+}
+const { command, label = 'Install' } = Astro.props;
+---
+
+<div class="lc-copy" data-command={command}>
+  <span class="lc-copy__label">{label}</span>
+  <span class="lc-copy__field">
+    <span class="lc-copy__sigil" aria-hidden="true">$</span>
+    <code class="lc-copy__cmd">{command}</code>
+  </span>
+  <button type="button" class="lc-copy__btn" aria-label={`Copy: ${command}`} title="Copy">
+    {/* Two glyphs, one shown at a time via [data-state] — no text swap, so the
+        button never changes width mid-interaction. */}
+    <svg class="lc-copy__i lc-copy__i--copy" viewBox="0 0 24 24" width="15" height="15"
+         fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+    </svg>
+    <svg class="lc-copy__i lc-copy__i--done" viewBox="0 0 24 24" width="15" height="15"
+         fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m5 12.5 4.5 4.5L19 7" />
+    </svg>
+    <span class="lc-copy__btn-text">Copy</span>
+  </button>
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('.lc-copy')) {
+    const btn = root.querySelector<HTMLButtonElement>('.lc-copy__btn');
+    const command = root.dataset.command ?? '';
+    if (!btn || !command) continue;
+    const code = root.querySelector<HTMLElement>('.lc-copy__cmd');
+
+    // Fallback when the Clipboard API is unavailable or blocked (insecure
+    // origin, denied permission): select the command so ⌘C actually works,
+    // instead of telling the reader to press ⌘C over nothing.
+    const selectCommand = () => {
+      if (!code) return false;
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      if (!selection) return false;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return true;
+    };
+
+    const text = btn.querySelector<HTMLElement>('.lc-copy__btn-text');
+    const say = (label: string) => {
+      if (text) text.textContent = label;
+      btn.title = label;
+    };
+
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(command);
+        say('Copied');
+        btn.dataset.state = 'copied';
+      } catch {
+        say(selectCommand() ? 'Press ⌘C' : 'Copy failed');
+        btn.dataset.state = 'manual';
+      }
+      setTimeout(() => {
+        say('Copy');
+        delete btn.dataset.state;
+      }, 2400);
+    });
+  }
+</script>

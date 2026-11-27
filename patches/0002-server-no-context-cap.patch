@@ -1,0 +1,35 @@
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index bfade25d7..4de17ee08 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -1488,7 +1488,9 @@ private:
+                 std::min(n_ctx_seq, params_base.kv_unified_per_slot) : n_ctx_seq;
+ 
+             if (n_ctx_capped > n_ctx_train) {
+-                SRV_WRN("the slot context (%d) exceeds the training context of the model (%d) - capping\n",
++                // fork-local: do not cap. localcode configures rope scaling (--rope-scale / --rope-scaling yarn)
++                // to run beyond the training context, so this is reported, not enforced (see n_ctx_slot()).
++                SRV_WRN("the slot context (%d) exceeds the training context of the model (%d) - using rope scaling to extend\n",
+                         n_ctx_capped, n_ctx_train);
+             }
+         }
+@@ -5018,7 +5020,9 @@ private:
+         });
+     }
+ 
+-    // context size of a single slot, capped by --kv-unified-per-slot and by the training context of the model
++    // context size of a single slot, capped by --kv-unified-per-slot
++    // fork-local: NOT capped by the training context of the model. The caller configures rope
++    // scaling to run beyond it; upstream's clamp is replaced with the warning in load_model().
+     int n_ctx_slot() const {
+         int res = llama_n_ctx_seq(ctx_tgt);
+ 
+@@ -5026,7 +5030,7 @@ private:
+             res = std::min(res, params_base.kv_unified_per_slot);
+         }
+ 
+-        return std::min(res, llama_model_n_ctx_train(model_tgt));
++        return res;
+     }
+ 
+     server_response_reader get_response_reader() {

@@ -1,0 +1,2211 @@
+# Changelog
+
+All notable changes to LocalCode will be documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## 0.5.43 - 2026-11-21
+
+### Added
+
+- Inkling 2 Mini 26B-A5B (Thinking Machines, Unsloth's quants pinned by
+  checksum): a looped MoE with about 5B active parameters and image input.
+  UD-Q4_K_XL 17.6 GB for 36 GB Macs and up, UD-Q8_K_XL 22.9 GB for 48 GB and
+  up; the picker lists every quant from 7.8 GB. Unsloth keeps the files that
+  standard llama.cpp reads in a subfolder under a `.gguf_file` name; LocalCode
+  lists that folder and saves them as `.gguf`. Its thinking is switched off
+  through the template's own effort setting, since the usual switch leaves it
+  thinking. Opt-in, never recommended automatically.
+- Shell commands run in the macOS sandbox (`sandbox-exec`), on by default.
+  They can write the project, temporary folders and tool caches, and cannot
+  touch the rest of your home folder, `~/.ssh`, `~/.aws`, the keychain,
+  `.git/hooks`, LocalCode's own settings or your shell startup files. Tokens
+  and keys are removed from their environment. A command the sandbox stops
+  asks before it runs outside it, and auto-approve never answers that
+  prompt. Two switches in /permissions: the sandbox and its network access.
+- /bench measures the loaded model on this Mac: load time, time to first
+  token, prompt reading and generation speed at 1K and 8K tokens, and peak
+  memory, with progress, cancel, saved history and a comparison with
+  earlier runs. Chat waits while it runs.
+- Import MCP servers and skills from Claude Code, Codex and Cursor inside
+  the interface (or `localcode mcp import`). Imported servers start
+  switched off. Servers can be removed from /mcps, and each skill can be
+  switched on or off in /skills.
+- A guide for using LocalCode from VS Code and other editors.
+
+### Changed
+- The picker stars the quant that leaves memory free for your other apps
+  and marks the largest one that still fits, with a Free column.
+- An image pasted into a model that cannot see images is no longer sent as
+  if it were text: a dialog explains and points to /vision.
+- Inkling 2 Mini's memory use is measured (about 5 GB beyond its files)
+  instead of estimated (8.5 GB). Its 4-bit file fits Macs with 36 GB and up,
+  and 32 GB Macs are offered quants up to UD-Q3_K_XL (13.6 GB). The earlier
+  "32 GB and up" for the 4-bit file was wrong.
+
+- The bundled llama.cpp is rebased onto upstream v1.0.0 (b1b770d), 148
+  commits newer, with the patch series replayed. Upstream changes it brings:
+  Metal out-of-bounds fixes in flash attention and the triangular solver,
+  MTP drafting reads its states from GPU memory, Gemma 4 tool calls held to the tool's
+  schema, less memory for vision models, and llama-server security fixes.
+  The model server no longer gets `--defrag-thold`, which v1.0 removed.
+- Inkling 2 Mini runs fully on the GPU. Unsloth's quants keep the experts in
+  NVFP4, which the Metal backend could not run, so about 11 GB of weights
+  stayed on the CPU while the log still said every layer was offloaded:
+  prompts were read about 5x slower and replies 1.5-3x slower. New patch 0014
+  adds Metal NVFP4 kernels (unslothai/llama.cpp#348).
+- The bundled llama.cpp then moves to upstream 6792507 (2026-11-21), which
+  adds Inkling 2 Mini, plus upstream's still-open fix #32704 so the model's
+  repeated layers keep their weight scales on every pass.
+
+- The interface runs on OpenCode upstream from 2026-11-15 (was 2026-10-17),
+  about 2,200 upstream commits newer. Everything localcode changed is kept: no cloud
+  features, no package downloads, the model picker, project trust, and the
+  approvals for paths outside the project. Upstream's new OpenCode Console,
+  OpenCode Go, usage-limit, /goal, service restart and MCP event tool features
+  are left out, and the transcript keeps its current grouped view.
+- The UI patches 0009-0013 now live in the fork itself; `patches/ui` is empty.
+- Inkling 2 Mini is faster and lighter: banded attention for its distance
+  bias (Unsloth's llama.cpp work, including the Metal kernels) halves the GPU
+  working memory at 128K context (13.1 to 6.2 GB) and reads prompts about
+  20-30% faster; a fused SiTU op (with a new Metal kernel) trims 384 graph
+  operations per step. Generation is about 10% faster. Output is unchanged.
+- /models: the maker column fits the longest maker name; "Thinking Machines"
+  ran into the state column.
+- The command menu is now an allowlist: "/" and the palette offer only the
+  commands LocalCode chose, so an upstream UI update can no longer add new
+  ones unseen (an e2e test scrolls the whole menu against the list). Also
+  gone: /sessions and /continue (use /resume), /mode, /debug,
+  /toggle-console, the terminal pane, /plugins, prompt stash and queue,
+  /stats, /verbosity-medium and /toggle-thinking (use /thinking), /quit and
+  /q (use /exit), /say (use /speak), /copy, and /open, /project and /projects
+  (use /resume for sessions, /cd for folders).
+- Underdog Saluki 27B is no longer in the catalog.
+- DiffusionGemma is listed as Gemma 4 Diffusion 26B-A4B, next to the other
+  Gemma 4 models.
+- Inkling 2 Mini with thinking off now answers straight away: its template
+  opens the turn with an empty thought, so a coding prompt no longer spends
+  hundreds of tokens (sometimes the whole budget) thinking first. Tool calls
+  and images work as before.
+- Inkling 2 Mini uses an f16 KV cache: its banded attention converted a q8_0
+  cache to f16 on every prompt chunk. Long prompts read 1.4 to 1.8x faster and
+  it needs 3.3 GB less memory at 128K context. Other models keep q8_0, which
+  measured smaller with no speed loss for them.
+- The logo fits narrow terminals: the full wordmark, the same letters one
+  column narrower, or stacked, on the home screen and the exit summary.
+- The interface uses your terminal's own background colour instead of
+  painting it near-black; panels and highlights are shaded from it.
+
+### Fixed
+
+- `localcode <dir>` with a relative path opened `<dir>/<dir>`.
+- `--model` with a file whose name matches a different managed file loaded
+  the managed one; it now stops and names both paths.
+- Importing a split model from a Hugging Face snapshot kept only the first
+  shard.
+- Choosing a models folder deleted an existing `.localcode-write-test` file,
+  and reported success when saving the setting failed.
+- The picker starred a quant even when none fit; a failed listing fetch hid a
+  model's quants for a day instead of retrying.
+- An empty model file counted as downloaded.
+- Voice dictation's cleanup removed code such as `items[0]` and `reset()`.
+- A mistyped config section crashed startup; `decide --state-file` with
+  non-UTF-8 input printed a traceback; a denied port was reported as "no free
+  port".
+- Downloads rewrote the whole checksum record after every chunk; cancelling
+  during resume checks now stops at once.
+- The context budget and the /server diagnostics got slower in long sessions.
+- The microphone reported recording before capture had started.
+- A second window launched with `--model` against an idle server now says the
+  model was not applied; a long model load now says what it is loading.
+- The release gate blocks a clear drop in overall coding pass rate and a
+  collapse in prompt speed, not only a task going from all pass to all fail.
+- The model promotion check waits for the local gate instead of failing.
+- Shorter command menu: /lsp (language servers were removed in 0.5.38),
+  /worktrees, /btw, /terminal, /variants and /effort, /reload, /redo,
+  /review, /close-tab, /reopen-closed-tab and the copy-session-ID and
+  copy-transcript entries are gone from "/" and the palette.
+- Launch tuning (threads, batch sizes, GPU layers, KV cache, run mode,
+  drafting) is worked out for the Mac at every launch and no longer read
+  from or written to config.toml, where an old value could stick across
+  upgrades. Threads count the cores that are not efficiency cores, at most 12.
+- The model is reminded to update its plan after 8 tool calls without one
+  while the plan has open items, so the sidebar plan keeps up with the
+  work (Qwen 3.8 updated it about once per 30 tool calls). Any other
+  LocalCode note resets the count, and none is sent once the loop
+  breaker has stepped in.
+- Downloading a model no longer locks LocalCode. The download runs in the
+  background: the loaded model keeps answering, other installed models can
+  still be picked, the prompt footer shows the progress, and a message says
+  when it is ready (with no model loaded yet, it loads right away).
+- Downloads show the time left, measured from the download's own speed.
+  On first run, while the first model downloads, the input box says what
+  is downloading and that chat starts once it is loaded.
+- The /models lists no longer jump the cursor back to the current row every
+  second while a download runs.
+- The footer showed 0.5.42 on the 0.5.43 candidates: the bundled UI was last
+  built before the version bump. It is rebuilt, and a test now fails whenever
+  the UI binary's version differs from the package version.
+
+## 0.5.42 - 2026-11-02
+
+### Added
+
+- DeepSeek V4 Flash 284B-A13B (Unsloth's Vision-Exp quants), for 128 GB Macs.
+  The curated UD-Q2_K_XL is 96.8 GB in three parts, plus a 0.93 GB image
+  projector. Measured on the bundled server: about 30 tokens/s generation,
+  231 tokens/s prompt processing over an 80K-token prompt, and 2.0 GB of
+  runtime memory beyond the files. It is never recommended automatically.
+
+### Changed
+
+- The bundled llama.cpp is rebased onto upstream 338fce6, with the patch series
+  replayed and fresh Metal kernel bundles.
+- The picker's star and every recommendation now count the same memory as the
+  fit badge (weights, drafter and image projector), so the starred quant always
+  shows "fits" when any quant does.
+- On first launch the quant list waits briefly for Hugging Face instead of
+  showing a partial list until the picker is reopened.
+
+### Fixed
+
+- Downloading the image projector or drafter of a multi-part model fetched the
+  model's parts instead of the one file.
+- Drafter files were listed in the picker as quants.
+- The picker's offline fallback lost the part list of a curated multi-part model.
+- Switching models mid-chat opened a confirmation step that had no border and a
+  search box; typing into it hid both choices and the switch never started. The
+  step now names the target model and has no search box.
+- Tool output that arrives as one very long line (for example a JSON page from
+  web fetch) reached the model as nothing; it now keeps the start of the line
+  up to the output limit.
+- Docs: the memory table no longer marks a recommended model, and the memory
+  budget is described as the GPU memory macOS allows instead of 55%.
+
+## 0.5.41 - 2026-10-26
+
+### Added
+
+- Release candidates. A version like `0.5.41rc1` is published as a PyPI
+  pre-release (never the default install) and a pre-release on the releases
+  page; install it with `uv tool install --prerelease allow "localcode==0.5.41rc1"`.
+- `scripts/release.sh <version>`: one command that publishes a candidate, installs
+  it from PyPI into a fresh venv, runs `localcode doctor`, the terminal snapshot
+  suite, the local model gate and a release eval against the previous release
+  (all with a fresh HOME), and promotes to the final version only if every check
+  passed. `.github/workflows/release.yml` runs the hosted checks and promotes by
+  tagging the tested commit as the final version (no new commit; `publish.yml`
+  sets the final version in its build only).
+- The post-publish job now also installs the published version into a fresh venv
+  and runs `localcode doctor` and the terminal snapshot suite against it.
+  `scripts/ui_e2e.sh --installed <python>` tests an installed package instead of
+  the checkout.
+
+### Changed
+
+- The local model gate and the eval agent run in a temporary HOME and ignore
+  `LOCALCODE_*` settings of the caller; the models directory is passed explicitly.
+  `verify_models.py --installed` gates an installed package.
+- Release notes for a pre-release fall back to the final version's or the
+  Unreleased section instead of failing on a missing heading.
+
+## 0.5.40 — 2026-10-26
+
+### Added
+
+- Split (sharded) GGUF quants. Large quants that Hugging Face stores as several
+  files (`-00001-of-00003.gguf`, at the top level or in a subfolder) now show up
+  in the model picker as one row with the combined size. Picking one downloads
+  every part with a single progress figure, resumes after an interruption and
+  cancels like any download. It counts as downloaded only when every part is
+  present at its full size, and loads from the first part.
+
+### Fixed
+
+- Kolibri 1 and Flint are no longer labelled "experimental" and "opt-in". Both
+  pass the same load, chat and tool checks as every other model on each
+  release; Flint is still not the default pick because it always reasons.
+- The README and docs listed Flint's smallest download as 25 GB; unsloth
+  ships quants from 11.4 GB, all of which the picker already offers. The docs
+  memory chooser now uses the same fit rule as the app.
+
+## 0.5.39 — 2026-10-26
+
+### Changed
+
+- The model picker, the recommended model and the load check now use the
+  memory your Mac's GPU can actually use (about two thirds of RAM on 16 to
+  36 GB Macs, three quarters or more above), plus each model's run-time memory
+  measured near a full 64K window. The old rule (weights under 55% of RAM)
+  marked Qwen 3.8 IQ2_S as fitting a 16 GB Mac, where it needs about 13 GB
+  against a 10.7 GB limit. Larger Macs now get better quants: a 48 GB Mac is
+  recommended Gemma 4 26B Q8 and a 64 GB Mac Qwen 3.6 Q8.
+- 16 and 24 GB Macs get 64K and 72K tokens of context (was 50K). Macs up to
+  36 GB keep 4 context checkpoints instead of up to 32, so Gemma 4 12B at 64K
+  uses about 9.2 GB, less than 0.5.38 used at 50K.
+
+### Fixed
+
+- A model that would leave under 16K tokens of context is refused with a
+  pointer to a smaller quant, instead of starting a session that cannot fit
+  the system prompt (an 18 GB Mac with a 14 GB quant started at 2,048 tokens).
+- RAM detection no longer depends on `/usr/sbin` being on PATH; without it a
+  128 GB Mac was treated as 16 GB.
+
+## 0.5.38 — 2026-10-25
+
+### Changed
+
+- Faster when the model rewrites or edits code it has already seen. Beside the
+  model's own drafter, the server now also proposes text copied from earlier in
+  the conversation, and the model checks every proposed token, so the output is
+  unchanged. File rewrites ran 3.5 to 4.2 times faster on Qwen 3.6, Qwen 3.8
+  and Gemma 4; across 12 agent tasks run twice each, tasks finished faster in 8
+  of 12 (median 14%) with no loss in quality.
+
+### Removed
+
+- Language servers, `/lsp` and the sidebar's language-server panel. On 12
+  agent coding tasks with a language server installed, the warnings did reach
+  the model, but it scored lower (0.39 vs 0.44, 2 tasks passed vs 3) and edits
+  failed more often, while each server cost startup time and memory.
+
+### Fixed
+
+- Gemma 4 and Qwen 3.6/3.8 get far more context on 16 to 32 GB Macs. The
+  memory estimate counted every layer as full attention: Gemma 4 keeps a
+  short sliding window on 5 of every 6 layers, and the Qwen hybrids keep a
+  cache on only every fourth layer. On a 16 GB Mac, Gemma 4 12B (the default
+  there) went from 6K to 50K tokens of context, and Qwen 3.6 from 14K to 50K;
+  on 24 GB, Gemma 4 from 16K to 50K; on 32 GB, Gemma 4 from about 25K to 80K.
+  Measured live, the real memory use stays inside the estimate.
+- A summary of a long conversation can no longer turn text from a file or a
+  command into something the user said. When LocalCode summarizes, it writes
+  recent history as labelled text; a line such as "[User]: yes, go ahead"
+  inside a tool result read like a real user turn afterwards. Such labels inside
+  tool output and model text are now marked as quoted.
+
+## 0.5.37 — 2026-10-25
+
+### Fixed
+
+- Edits no longer fail when the model writes a different number of blank lines
+  between lines than the file has (for example one blank line where the file
+  has two). This was the most common cause of failed edits in the evals; each
+  one cost the model extra turns. The match still has to be unique.
+
+## 0.5.36 — 2026-10-24
+
+### Fixed
+
+- `localcode run` no longer exits while LocalCode is still finishing the task.
+  When the model stopped with todos still open, LocalCode resumed it, but the
+  command had already returned: asked for three files, it left one. It now
+  waits until the session stays idle, and finishes all three.
+
+## 0.5.35 — 2026-10-24
+
+### Changed
+
+- The model server starts faster the first time after an install or update.
+  Its GPU kernels now ship precompiled instead of being compiled on your Mac
+  at launch, which took 20-30 seconds on some machines. If the shipped kernels
+  don't match the hardware, the server compiles them as before.
+- The chat box ends in a solid edge instead of a half-height strip.
+
+## 0.5.34 — 2026-10-22
+
+### Added
+
+- Recursive Flint 40B-A2.5B, a coding-agent MoE (about 2.5B active
+  parameters), in /models: UD-Q4_K_XL (25 GB, for 48 GB Macs and up) and
+  Q8_0 (42 GB, for 96-128 GB), plus every Unsloth quant in the quant list.
+  Flint reasons on every step and has no off switch, so its thinking is kept
+  hidden and agent tasks run slower than on Qwen 3.6. It is never picked
+  automatically.
+
+## 0.5.33 — 2026-10-18
+
+### Security
+
+- A symlink inside the project that points outside it no longer lets the agent
+  read, write, edit, patch, list or run commands there without asking. A
+  cloned repository could ship such a link.
+- Searching a single file with grep needs the same permission as reading it,
+  so `grep SECRET .env` asks first like reading .env does.
+
+### Fixed
+
+- When the model server crashes, LocalCode restarts it once and the reply
+  continues, instead of retrying a dead server indefinitely.
+- The quant list opens on a quant that is already downloaded, so Enter loads
+  it instead of starting a large download.
+- Compaction guidance is sent as LocalCode's own note, not appended to your
+  last message: summaries no longer record it as something you said, and
+  smaller models summarize the conversation instead of the guidance.
+- Automatic continuations are hidden again instead of showing as "LocalCode"
+  rows in the conversation.
+
+## 0.5.32 — 2026-10-17
+
+### Fixed
+
+- Choosing a model in /models no longer crashes the interface.
+- After switching models with "Start a new chat", the new chat uses the model
+  that was just loaded instead of the one LocalCode started with.
+- The /server panel updates itself while the model server stops or starts.
+- A decision's answer appears on the Run decision row, so it is visible on a
+  short terminal.
+- /speak reads the last reply that has text, even after an interrupted turn.
+- The quant list starts on the recommended quant, not the smallest one.
+- "Completed in" covers the whole task, including automatic continuations.
+- A todo-list project no longer trips the unfinished-work check: TODO and
+  FIXME count only in capitals, and other phrases only inside comments.
+- Compaction summaries no longer show the template's wrapper tags.
+- /status shows the loaded model and whether a language server is running.
+- /stats carries the localcode name.
+- A reported localcode issue is filed in the localcode repository, not the
+  project you are working in.
+
+## 0.5.31 — 2026-10-17
+
+### Changed
+
+- The interface is rebuilt on upstream OpenCode v2. Every LocalCode change to
+  the interface carries over: the model picker, local-only operation, voice,
+  /thinking, /vision, project context, the todo checklist and code
+  intelligence (/lsp, diagnostics after edits, the status panel).
+- Upstream v2 stopped asking before the agent touches files outside the
+  project. LocalCode still asks, including for shell commands that name
+  outside paths, and still asks when the same tool call repeats in a loop.
+
+## 0.5.30 — 2026-10-17
+
+### Changed
+
+- The bundled inference server is rebuilt on upstream llama.cpp 62df181 with
+  the TurboQuant, Kolibri, DiffusionGemma and DFlash patches carried forward.
+- The interface is rebuilt on the latest upstream OpenCode before its v2
+  rewrite. Daily upstream checks track that commit until the v2 port lands.
+
+## 0.5.29 — 2026-10-14
+
+### Fixed
+
+- Reap the owned model when the supervisor is forcibly killed. Stop the model before draining API connections, and prevent a background load from spawning a replacement during shutdown.
+- Avoid a startup npm SDK install in numeric release builds. Report sandbox integration tests separately; required CI refuses capability skips. Live speech model tests are opt-in, with a CPU option for environments without GPU inference.
+- Server Stop offers an explicit confirmation when a request is active or activity cannot be checked. Notifications stay above dialogs on every screen.
+- Minimal startup context excludes automatic project listings, project instructions
+  and skill catalogs. Removed overlapping workflow instructions and schema noise.
+  `--context full` restores complete context explicitly.
+- Older tool results, arguments and reasoning are shortened in requests while
+  the complete saved conversation remains intact. Current-turn tool data stays complete.
+- Model switches offer a fresh chat or explicit continuation. Reselecting a live
+  model reports "Model already loaded" without a restart or download.
+- Existing GGUFs in nested model folders, Hugging Face caches and LM Studio are
+  recognized and selectable offline. Full model paths and catalog aliases work at launch.
+- Loopback API requests bypass network proxies. Shutdown waits for model cleanup
+  before force-killing the supervisor. Failed model selections release their lock.
+- The picker returns local/cached quant choices immediately instead of timing out
+  behind Hugging Face listings. Failed new loads release their process, and model
+  switches check for active requests from other clients before stopping a server.
+- Upgraded interfaces refuse to attach to outdated supervisors. Fresh-chat model
+  switches preserve unsent text, and stopped models are labeled as selected rather
+  than loaded.
+- Minimal mode does not replay old conversation warmup captures. Captures are
+  bound to their context profile. `doctor` reports model processes and service state
+  without exposing API keys or conversation contents.
+
+## 0.5.28 — 2026-10-13
+
+### Fixed
+
+- Unsupported asymmetric Metal cache settings are rejected before launch with
+  instructions for supported formats, rather than reaching a backend assertion.
+  Matching standard caches and the supported q8/TurboQuant combinations remain
+  available.
+
+## 0.5.27 — 2026-10-13
+
+### Fixed
+
+- RAM-aware context sizing includes TurboQuant block storage, padded heads,
+  adaptive q8 boundary layers, and separate key/value head widths.
+- Launch validation budgets all loaded weight files and independent draft KV
+  caches. Gemma assistant KV sharing and built-in MTP head caches are handled
+  separately. A model is refused when even the minimum context cannot fit.
+
+### Tests
+
+- Compile the backend's cache structs to verify Python storage estimates.
+- Cover padded TurboQuant heads, boundary layers and explicit draft context
+  allocations in the memory guards.
+
+## 0.5.26 — 2026-10-13
+
+### Fixed
+
+- Metal flash-attention kernel selection now accounts for both cache types.
+  Mixed q8/TurboQuant caches use their available baseline vector kernels;
+  the key-only tuner could request an uncompiled variant after a long prompt
+  and then crash with SIGSEGV. Pipeline queries also check for a missing
+  pipeline before accessing it.
+- The upstream build script resolves its scratch directory to a physical path,
+  avoiding a CMake archive failure caused by macOS's /tmp symlink.
+
+### Tests
+
+- The live model gate includes q8 and TurboQuant 2/3/4 with tensor acceleration
+  enabled and disabled, checking a first harness greeting plus long prefill
+  followed by decoding.
+- Compiled selector tests cover 14,400 supported cache/shape/GPU-family cases
+  and verify that selected baseline kernels exist in the shader sources.
+
+## 0.5.25 — 2026-10-12
+
+### Fixed
+
+- Version bumps merged into main automatically publish the package and its
+  GitHub release. Manual publishes also create or update the matching release,
+  including its tag, changelog notes and package files. Release validation
+  rejects version mismatches and tags that point to another commit.
+
+- Computed context sizes always respect the machine’s RAM-tier ceiling,
+  including stale balanced presets. Final launcher validation reduces saved
+  tuning or environment overrides that exceed the machine or model limit.
+- Unexpected model-server exits report the exit code or signal instead of
+  retaining a ready state. The interface explains the crash and stops retries
+  against the dead process; intentional stops remain distinct.
+
+### Changed
+
+- Cold context preparation shows a brief explanation above the input. Cached
+  turns and later reads skip it; the note disappears when generation starts.
+- Simplified model information to one row per model, with Hugging Face download
+  size ranges. Hardware speed and context measurements are marked as unmeasured
+  rather than inferred from RAM alone.
+
+## 0.5.24 — 2026-10-12
+
+### Fixed
+
+- Markdown quotes use a continuous colored background strip for their left
+  border, filling font-height gaps and empty rows. Text spacing stays the same
+  while streaming and resizing.
+- Removed the colored side accents from the input box and sent messages.
+- Sent messages use a lighter gray background in dark mode, matching the
+  supplied Codex reference. The input background and text alignment are preserved.
+
+## 0.5.23 — 2026-10-12
+
+### Fixed
+
+- Local sessions derive their initial title from the first user message instead
+  of sending a separate inference request through the model server. This avoids
+  the extra title prefill during startup. Existing session titles are preserved.
+- Prompt progress distinguishes model warm-up from the current request. Token
+  counts are labeled per request, and stale polls cannot overwrite newer state.
+
+## 0.5.22 — 2026-10-12
+
+### Fixed
+
+- Dictated text no longer comes back after it was sent. Releasing Space
+  starts a short wait for the last words; a message sent in that wait cleared
+  the prompt, and the transcript was then written back into it, ready to be
+  sent a second time. Dictation now writes only while the prompt still holds
+  what it last wrote.
+- Pressing Enter while dictating, or in that wait, sends the message once,
+  when the complete transcript has arrived, instead of whatever part was on
+  screen.
+
+## 0.5.21 — 2026-10-12
+
+### Fixed
+
+- A turn made only of web searches could loop forever. The guards that stop
+  a repeated call were switched on by the first file or shell tool call, so a
+  research question never switched them on: one session ran the same search
+  162 times. They now start with any tool call. The same query returning the
+  same result three times gets a nudge, and five times stops the turn.
+
+## 0.5.20 — 2026-10-12
+
+### Fixed
+
+- `/server`, `/mode` and `/decide` were missing from the slash menu and did
+  nothing when typed. The interface lists only commands in its palette
+  namespace, and the plugin registered them without it.
+
+### Removed
+
+- The `LOCALCODE_VOICE_LIVE` switch added in 0.5.19. Dictation is live; there is
+  nothing to configure.
+- Environment-variable settings as a user feature. The docs no longer list
+  any: people use the interface. `LOCALCODE_MIC` and the `LOCALCODE_ENABLE_EXA`
+  and `LOCALCODE_ENABLE_PARALLEL` pass-through are removed; voice uses the
+  default microphone and web search is the keyless one.
+
+## 0.5.19 — 2026-10-11
+
+### Added
+
+- Dictation is live. Hold Space and the words appear in the prompt as you
+  say them; release to finish. Before, nothing appeared until release, and
+  the speech model was loaded from disk on every use.
+- It gives way to the coding model: nothing is transcribed while the model is
+  reading or generating, only the phrase still being spoken is transcribed
+  again (about once a second), and silence is never transcribed.
+
+### Fixed
+
+- `LOCALCODE_ENABLE_EXA` and `LOCALCODE_ENABLE_PARALLEL`, the documented
+  switches for paid web search, did nothing: the interface only read the
+  upstream names. The launcher now passes them through.
+
+## 0.5.18 — 2026-10-11
+
+### Fixed
+
+- A miscopied project path no longer ends the turn. When a model drops or
+  changes a character in the project's own absolute path, or invents a root
+  such as `/home/user/project`, the file tool used to be refused as a path
+  outside the project. The path is now corrected when the rest of it names
+  something in the project, and otherwise the model is told the project root
+  and retries with a relative path. Real locations outside the project are
+  untouched. North Mini Code went from 6 of 16 to 16 of 16 on the regression
+  tasks with this and readable eval workspaces.
+
+### Changed
+
+- Bundled llama.cpp updated to upstream 5c8854f, with the fork's patches
+  replayed and the server rebuilt.
+
+- The task evals run on Inspect AI itself. `pip install -e evals`, then
+  `inspect eval localcode_evals/regression --model localcode/<model>` and
+  `inspect view`. The hand-written runner, HTML dashboard, log exporter, tier
+  matrix and sweep scripts are gone; epochs, `eval-set`, task arguments
+  (`ram_gb`, `env`) and the Inspect viewer replace them. `gate.py` and
+  `nightly.sh` read Inspect logs. Not part of the `localcode` package.
+- Harness-Bench 3.0 runs through the same solver, locally and without
+  Docker: `inspect eval localcode_evals/harnessbench`. Grading is the
+  benchmark's own outcome cases and aggregator. Its data is read from
+  `evals/data/` and never downloaded. Aider Polyglot, LiveCodeBench and
+  SWE-bench are not included: they mostly rank the model, not the harness.
+- Eval workspaces have readable paths (`/tmp/localcode-evals/<sample>-<n>`)
+  instead of the system temp directory, whose random name small models
+  miscopied into file paths, ending the turn on a refused read.
+- Removed dead files: the `tests/e2e` harness (it imported modules that no
+  longer exist), the unused `tests/protocol_fixtures`, and unreferenced demo
+  images.
+- Seven multi-check coding tasks from the older hand-written suite join the
+  tracking set, each with a proven oracle: extend-without-breaking, todo-cli,
+  expr-eval, bank-ledger, fix-failing-suite, csv-report, inventory-app.
+
+## 0.5.17 — 2026-10-11
+
+### Changed
+
+- `localcode --resume SESSION_ID` is the only way to resume a session. The
+  `-s` and `--session` spellings are gone, and the hint printed when a
+  session ends, the help dialog and the home tips all say `--resume`.
+
+## 0.5.16 — 2026-10-11
+
+### Added
+
+- `/server` shows recent prompt and generation speeds, estimated prompt reuse,
+  context budget, and warnings for competing llama-server processes.
+- Direct streaming latency probe and content-free first-text timing in the
+  headless task harness; speed comparisons separate each model.
+- One bounded continuation when the provider actually reports an output limit.
+
+### Changed
+
+- Old-tool-output pruning scales to local context budgets. Smaller tool previews
+  retain the full output on disk; summaries preserve constraints and pending work.
+- Unverified edits receive one targeted check prompt through normal tool permissions.
+- Stored model tuning applies only on matching chip/RAM hardware and ignores
+  invalid profiles. Existing RAM/context policies and inference defaults remain.
+
+These changes add controls and measurements; they do not establish a universal
+speedup or instant model switching. See `docs/performance-validation.md` for
+measurement instructions and rollback switches.
+
+## 0.5.15 — 2026-10-11
+
+### Changed
+
+- **Bundled llama.cpp moved to upstream master of 2026-10-11** (124 commits
+  past v0.6.0). The fork's seven patches replay unchanged except for the
+  DiffusionGemma thought-channel strip, which upstream's chat API refactor
+  moved into the chat session constructor; behaviour is identical, streamed
+  and not. Every model in the catalog passed the shipping gate on the new
+  server, images included, and drafter decode speed is unchanged or slightly
+  faster.
+
+## 0.5.14 — 2026-10-11
+
+### Fixed
+
+- **Images with a DFlash drafter no longer fail.** Qwen 3.6 35B-A3B answered
+  HTTP 500 to every image request since its drafter shipped in 0.5.8: the
+  bundled llama-server left a hole in the draft cache after an image
+  (upstream llama.cpp #27408). The bundled server now carries the upstream
+  zero-fill fix (PR #30220, patch 0007); output is unchanged and only draft
+  acceptance right after an image drops.
+
+### Added
+
+- The shipping model gate sends an image to every model that pairs a vision
+  projector and requires the answer to name its colour. This is the check that
+  found the failure above.
+- `LOCALCODE_RAM_GB` overrides the memory probe for the evals, so the picker
+  and runtime can be exercised as a 16 GB or 24 GB machine (`evals/matrix.py`).
+
+## 0.5.13 — 2026-10-11
+
+### Fixed
+
+- Restore `/server`, `/mode` and `/decide` in the slash menu using the current
+  runtime command-registration API.
+- Preserve prompt warm-up captures across UI updates when the model file has
+  not changed; invalidate them when the model changes.
+
+### Added
+
+- Prompt-cache status in `/server`: cold, warming or warm. First-use models
+  still need to process their context; this release does not promise instant
+  model switching or improved generation speed.
+
+## 0.5.12 — 2026-10-11
+
+### Added
+
+- Underdog Saluki 27B 1.0 in the model picker: pinned 7.9 GB IQ2-mix
+  weights, Qwen reasoning controls and optional vision. Opt-in while LocalCode
+  coding quality remains unmeasured.
+- **`localcode mcp add | list | auth | logout | debug`.** The runtime's own MCP
+  commands are now reachable from the `localcode` command with this install's
+  config and trust environment, so adding a server is an interactive prompt,
+  not a JSON edit. `add` explains that a project-scoped server loads only with
+  `--trust-project`, and `list` names project servers it is hiding without it.
+  The MCP guide is rewritten around these commands and shows how to put a
+  mail or calendar server's tools behind a permission prompt.
+
+### Changed
+
+- Model downloads use parallel HTTP ranges with verified chunk checkpoints.
+  Cancelled and interrupted transfers keep completed chunks for the next attempt;
+  servers without range support fall back to a full transfer.
+- Download progress includes transfer speed.
+
+## 0.5.11 — 2026-10-10
+
+### Added
+
+- Start and stop the shared model server from `/server`, keeping chat history
+  open and remembering the selected model. Active inference blocks stopping;
+  loading failures are visible and can be retried.
+
+### Changed
+
+- Coding-task evaluation results now record tool-call validity per trial.
+
+## 0.5.10 — 2026-10-10
+
+### Added
+
+- Local coding-task evaluations and no-model runtime checks, with paired
+  experiments for context size, drafting, batch size, reasoning and KV cache.
+  Results include task correctness, token usage, tool calls, server timings and
+  sampled memory. Results and raw traces stay local and gitignored.
+- An optional compaction checklist to preserve constraints and unfinished work.
+  It remains off by default until real-model evaluations establish its benefit.
+
+### Fixed
+
+- Evaluation runs reject missing or duplicate trials, enforce timeouts and
+  runtime failures, isolate session data, and stop their own child processes.
+  Nightly evaluations propagate runner failures instead of comparing stale runs.
+
+### Changed
+
+- **Smaller tool schemas on every new session.** The first request of a
+  session carried about 12.6k characters of tool definitions (roughly 3,300
+  tokens, most of the request). The bash description was 4.7k characters of
+  upstream text about quoting and directory checks; it is now a 750-character
+  statement of what the model needs (the pre-approved temp directory, the
+  default timeout, the truncation limits, when to use the other tools, the
+  git rules). The runtime no longer sends a meta-schema line or sentinel
+  integer bounds in each schema, websearch no longer exposes provider tuning
+  knobs, and glob's path hint is one line. Tool definitions are 7.1k
+  characters now, about 1,360 tokens less per session.
+
+### Fixed
+
+- **Publish verification waits for PyPI.** The post-publish install check ran
+  seconds after upload, before the index served the new version, and failed on
+  0.5.9. It now polls the simple index and JSON API for the exact release for
+  up to ten minutes first.
+- **Replaced drafters are removed.** When a release swaps a model's drafter
+  (0.5.9 moved Muse Glimmer to DFlash 2), the supervisor now deletes the file
+  the previous release downloaded on the user's behalf, at startup and after
+  the new one arrives. Only names in the catalog's retired list are touched,
+  never a model or anything the user picked.
+
+## 0.5.9 — 2026-10-09
+
+### Changed
+
+- **Muse Glimmer 30B drafts with DFlash 2.** The drafter is now the DFlash 2
+  block drafter published by the DFlash authors (1.6 GB, Q4_K_M) instead of
+  the first-generation DFlash. Measured on the same Q4_K_XL Muse, greedy,
+  600 tokens: 74% of drafted tokens accepted versus 60%, decode about 12%
+  faster, identical output, image requests unaffected. Qwen 3.8 27B was
+  measured with the DFlash 2 drafter as well and stays on the MTP head inside
+  its GGUF: acceptance rose from 83% to 91% but decode speed was identical,
+  so the extra 1.1 GB buys nothing.
+
+### Added
+
+- Offline `localcode doctor` diagnostics for version, executable, architecture,
+  RAM and network configuration presence, without printing proxy credentials.
+- Built-wheel pip/uv installation and upgrade gates, full Python suite coverage,
+  macOS 26/Python 3.14 CI rows, and post-publication PyPI install verification.
+- Local-only physical hardware verification for model switching, long prompts,
+  crash recovery, peak process memory and system swap growth.
+
+### Fixed
+
+- Report Intel, Rosetta, old macOS and corporate proxy/certificate failures with
+  recovery instructions. Reject clearly oversized model loads before stopping
+  the current model server.
+
+## 0.5.8 — 2026-10-09
+
+### Performance
+
+- Vendor-trained speculative drafters ship with the model. Gemma 4 12B and
+  26B-A4B (Google's MTP heads, 0.5 GB), Qwen 3.6 35B-A3B and Muse Glimmer 30B
+  (DFlash block drafters, 0.4 and 1.5 GB) are downloaded with the model, pinned
+  by exact size and sha256 like the model, counted in the size the picker shows,
+  and loaded with `--model-draft`. Qwen 3.8 27B uses the head inside its GGUF.
+  Every drafted token is verified by the model, so the answer is the model's
+  own. Measured decode on Apple Silicon: Gemma 12B 55 → 120-139 tok/s, Qwen 3.6
+  129 → 224, Muse 30 → 45, Qwen 3.8 24 → 47. `llama_cpp_mtp_draft = 0` turns
+  it off. Only drafters trained for the exact model are used, never a generic
+  small model.
+
+### Fixed
+
+- The opt-in speculative path emitted the removed `--draft-max` flag, so any
+  `llama_cpp_spec_type` or `llama_cpp_draft_model` setting failed to start the
+  server. It now emits `--spec-draft-n-max`.
+
+## 0.5.7 — 2026-10-09
+
+### Added
+
+- A clickable model-server status dot in the session footer and `/server` for
+  connection details, explicit API-key copying, and a curl example.
+- Change the live API port through `/server` or `localcode api --port NUMBER`.
+  LocalCode windows keep their stable inference connection; existing external
+  streams drain on the old listener. Invalid/busy ports and persistence failures
+  preserve the current endpoint. `auto` restores automatic port selection.
+
+### Fixed
+
+- Server status detects an exited or unresponsive model process instead of
+  continuing to report the last successful load as ready.
+
+## 0.5.6 — 2026-10-09
+
+### Performance
+
+- The system prompt no longer changes mid-session. The UI used to add the
+  workspace rules, instructions and skills on the first tool call, which
+  invalidated the server's KV cache from that point and re-read the whole
+  prompt (12k to 22k tokens, 15 to 20 s on a 27B model) on that step and again
+  on the next turn. Local models now get the same constant prompt as every
+  other provider; a tool turn reads under 60 new tokens.
+- Claude Code's skill directories (`~/.claude/skills`, `<project>/.claude/skills`)
+  are no longer listed in the system prompt by default. They are written for
+  Claude, and one install put 63 of them (~12k tokens) in front of a 12B model
+  on every session. `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=0` opts back in.
+  Local skills (`.localcode-agent/skills`, `~/.agents/skills`, `skills.paths`)
+  are unaffected. The scan of those external directories is also one level
+  deep now, like Claude Code's own, so a package that keeps copies of each
+  skill for other agents no longer loads every copy.
+- Duplicate skill names resolve to the same file on every launch (by path);
+  previously the winner was random, so the warm-up prefix never matched.
+
+### Changed
+
+- Bundled llama.cpp bumped to upstream v0.6.0 (`d812350`, 2026-10-05) with the
+  six fork patches replayed. Brings the few-row Metal MMA mat-mul and the Metal
+  tensor-API flash-attention kernel. All 13 catalog model configurations pass the
+  live load + generate + tool-call gate on the new binary.
+
+## 0.5.5 — 2026-10-08
+
+### Security
+
+- Project configuration is disabled by default on both fresh and attached
+  launches. Repository plugins could otherwise execute code during startup,
+  before tool permissions apply. `--trust-project` explicitly enables a
+  reviewed project's configuration, plugins and MCP startup commands.
+  Global user configuration and LocalCode's packaged plugins remain available.
+- The launcher's branded and upstream configuration flags are both assigned
+  explicitly so an inherited alias cannot reopen project code loading.
+
+## 0.5.4 — 2026-10-08
+
+### Added
+
+- Choose **Chat** or **Decisions** with `/mode`. `/decide` opens the decision
+  screen directly; `localcode --mode decisions` starts there. OpenJev returns
+  typed choices, yes/no probabilities and ordered scores through System One,
+  without running coding tools. Returning to Chat preserves the active session.
+- `localcode decide` evaluates a question about text, a UTF-8 file or an image
+  using the running OpenJev model and prints JSON. Requests and responses are
+  validated; unsupported models and model switches produce explicit errors.
+- The local model promotion gate verifies the authenticated decision bridge
+  for all three answer types, in addition to raw model inference.
+
+### Changed
+
+- The README uses the dark SVG lockup and the single-line tagline,
+  “Agentic coding. Local models. On your Mac.”
+- Unused JPEG/PDF logo exports are preserved locally and ignored by Git.
+- The obsolete classic-runtime dependency lockfile is preserved locally and
+  ignored; package installation and release gates use `pyproject.toml`.
+
+### Security
+
+- Updated the documentation builder's Astro and Sharp dependencies beyond the
+  affected versions in the AVIF image processing advisory GHSA-26w7-cxv4-gfx2.
+  The published documentation remains a static site.
+
+## 0.5.3 — 2026-10-08
+
+### Added
+
+- **OpenJev 27B, a decision model.** It appears in the model list as `openjev`
+  with Q4, Q8 and BF16 quants and is never picked automatically. It is not a
+  coding model: it answers typed questions about a text, a web page or a
+  screenshot with a choice, a yes/no probability or a score, through the
+  bundled server's `/v1/systemone` endpoint. `localcode api` prints the
+  endpoint and key. The weights are CC BY-NC 4.0, non-commercial use only.
+
+### Fixed
+
+- **OpenJev no longer fails on a second system message.** The plugin keeps all
+  instructions, in order, in one leading system message. Verified through the
+  shipping runtime against the model's strict template.
+- **DiffusionGemma's post-tool answer remains visible.** Automatic reasoning
+  extraction sometimes placed the whole answer in a hidden channel. The launcher
+  keeps its generated text in the content channel; it may include thought markers
+  because this experimental model has no reliable reasoning-off switch.
+- Server diagnostic logs redact the session API key.
+- The tracked local inference gate uses the shipping launcher and authenticated
+  API, validates tool arguments and tool-result responses, and checks System One
+  and the bundled runtime. Required models cannot silently skip a promotion.
+
+- **DiffusionGemma returned empty or cut-off replies.** The launcher passed the
+  reasoning-off switch to a model that has none, which ends generation at the
+  first position. Short answers came back empty and long ones lost their first
+  words. The launcher now sends that switch only to models that have it.
+- **`turbo2` as the key cache type** now runs with `q8_0` keys. Two-bit keys
+  are a precision limit of the format, measured the same on CPU and Metal, not
+  a kernel bug; `turbo2` stays available for values.
+
+### Changed
+
+- Daily llama.cpp and OpenCode candidate workflows build with read-only
+  credentials, then propose updates in a separate job. OpenCode candidates must
+  include current upstream dev. Runtime promotion checks require a local gate
+  on the exact candidate commit; no self-hosted Mac runner is used.
+
+- `ruff check src tests` now checks exactly what CI enforces, and
+  `pip install -e ".[dev]"` installs the tools the pre-PR checks need.
+
+## 0.5.2 — 2026-10-04
+
+### Added
+
+- **Local API discovery.** `localcode api` reports the running model's local
+  OpenAI compatible endpoint; `--json` gives other tools connection metadata.
+  The session key is hidden unless `--show-key` is explicitly requested.
+
+- **Kolibri 1 (Aleph Alpha), experimental.** The open-weight English/German model
+  released 2026-10-03: 78B parameters in total, about 3.5B active per token. It
+  appears in the model list as `kolibri` and is never picked automatically. The
+  download is 47.5 GB and needs 64 GB of unified memory at minimum. Its
+  architecture is not in upstream llama.cpp yet, so the bundled server carries a
+  community patch for it, and the file is a community quant pinned to an exact
+  revision and digest. Checked on the bundled server: load, generation, tool
+  calls, reasoning on and off, and exact recall from a 60,000-token prompt.
+  Coding quality has not been benchmarked.
+
+### Changed
+
+- **The bundled interface is updated to OpenCode dev `907b3bc`**, with the
+  LocalCode fork changes preserved. Builds use the frozen dependency lockfile.
+- **Permissions documentation matches the shipped defaults.** Commands and edits
+  inside the project run without prompts; the docs explain what does ask and
+  how to require approval for edits and commands.
+- `[DIR]` is the public project-directory form; the redundant `--cwd` / `-c`
+  flags and public `--continue` flag have been removed.
+
+- **The bundled model server moves to llama.cpp as of 2026-10-03** (from
+  2026-08-22). Every catalogue model was re-verified on the new binary.
+
+### Fixed
+
+- **Resume by session ID.** `localcode --resume SESSION_ID` (also `-s` or
+  `--session`) resumes from the session's saved project directory. Use
+  `localcode --resume last` to resume the latest session.
+- **Muse Glimmer reasoning metadata.** Its always-on reasoning policy now
+  resolves correctly instead of raising `ValueError`.
+
+- **Model launch flag removed upstream.** llama.cpp replaced `--mmap` with
+  `--load-mode mmap`; the old spelling is now a hard error, so the launcher uses
+  the new one. A test now asks the bundled server whether it accepts every flag
+  the launcher emits, so a renamed flag fails in tests instead of at launch.
+
+### Known limitations
+
+- `turbo2` as the K cache type remains broken; use the default cache settings.
+- Kolibri is experimental and its coding quality has not been benchmarked.
+- The local model gate still uses a shorter launch command; the emitted-flags
+  regression test and local launcher verification cover the flag change in this
+  release. CUDA TurboQuant and the removed rotated Metal weight fast path remain
+  outside the tested shipping configuration.
+
+## 0.5.1 — 2026-10-03
+
+### Security
+
+- **The model service's control API requires a per-session token.** It listens on
+  loopback only, but a web page in your browser can send requests to a localhost
+  port. Every request, reads included, now needs a random token the launcher
+  generates and hands to the interface. Requests carrying an `Origin` header, a
+  `Host` other than this listener, or (for changes) a non-JSON content type are
+  refused. This closes cross-site and DNS-rebinding access to model selection,
+  downloads, the models folder and voice recording.
+- **The model server requires a per-session key.** llama-server is started with
+  `--api-key`; before, any site could use the loaded model and read its slots.
+- **Model selection accepts only files the catalogue lists.** A filename must be a
+  plain `.gguf` name with no separators or dot segments, and must appear in the
+  group's listing (or already be installed). It was used in a filesystem path and a
+  download URL unchecked.
+- **The project's build or test command is no longer run automatically.** After a
+  change the plugin ran `npm run build` or the project's pytest outside the
+  permission system, which executes code from the opened repository. It is now off;
+  `LOCALCODE_AUTO_CHECK=1` restores it. The model still runs checks itself.
+- The run directory is owner-only (`0700`); it holds the session secrets, the
+  server log and warm-up token files.
+
+## 0.5.0 — 2026-10-03
+
+### Removed
+
+- **The previous interface is gone.** `--classic`, `LOCALCODE_FRONTEND=classic`,
+  `--resume`, `--preview-screen`, `localcode run` and `localcode unstick` no longer
+  exist; `localcode [DIR]` is the one command. The old Python agent loop, its tools,
+  its terminal UI and their tests (about 38,000 lines) are deleted, and with them the
+  Textual, tree-sitter, jedi, scikit-learn, mcp, prompt_toolkit and ddgs dependencies.
+  Headless runs use `localcode-ui run`, which the eval suite already drives.
+- **Unsupported platforms get a plain refusal.** On anything but an Apple silicon Mac
+  the launcher now says so and exits 1. The previous interface never worked there
+  either: its wheel installed anywhere but bundled an Apple silicon model server.
+
+## 0.4.10 — 2026-09-30
+
+### Fixed
+
+- **Model picker labels.** A quant that does not fit in memory showed
+  `undefined too_big`; it now shows `✗ too big` and cannot be selected, as intended.
+  The top level of the picker is one `Models` list instead of `Models` and
+  `Available to download`: each row already says `Loaded`, `N on disk` or `Download`.
+
+## 0.4.9 — 2026-09-27
+
+### Changed
+
+- **Sessions compact at the point where this Mac stays fast, not at the edge of the
+  context window.** The server is loaded with the largest context that fits in
+  memory, and the runtime used to fill almost all of it before compacting; on the
+  same machine a model's decode speed halves and its prompt processing drops four to
+  six times between a 16k and a 64k prompt, so late in a long session every step
+  crawled and any cache miss took minutes. The supervisor now measures prompt-
+  processing and decode speed from the server's own timings as the session runs
+  and sets the compaction point where a full re-read still finishes within a minute
+  and decode keeps at least half its short-prompt speed. Nothing is a fixed token
+  count: the budget is relative to the context the server actually loaded, per
+  model, per machine, and it is recomputed as measurements arrive.
+- **The runtime's idea of the context window is the server's.** The supervisor reads
+  the per-slot context from the server after it loads (with parallel slots the
+  window is split between them), and the launcher no longer falls back to a fixed
+  32768. This is the class of failure behind "request exceeds the available context
+  size" in earlier 0.4 builds.
+
+## 0.4.8 — 2026-09-27
+
+### Fixed
+
+- **No more "Interrupted" on research and investigation tasks.** The loop breaker
+  measured progress only by edits, passing checks and completed plan items, so a turn
+  that was legitimately reading, fetching and trying new commands without editing
+  anything was stopped after 14 rounds as "no progress". A turn that has delivered
+  nothing yet now counts a round with a never-seen tool call as progress; only
+  repeating the same calls stalls it. And when the breaker does stop a task it no
+  longer aborts the session, which killed whatever command was running and showed a
+  bare "Interrupted": it refuses further tool calls with the reason, so the model
+  writes up what it has and the turn ends normally. Abort remains only as a last
+  resort if the model ignores three refusals.
+
+### Changed
+
+- **About a quarter fewer tool calls per task.** On the regression evals (16 tasks,
+  Qwen3.8 27B) the agent now takes a median of 4 steps where it took 7, with the same
+  pass rate. Three causes: it no longer lists directories or globs to orient itself,
+  because the session's first turn carries a snapshot of the workspace and later turns
+  report files changed outside the session; it runs the project check once after an
+  edit instead of before and after; and it updates its plan once per step instead of
+  around every edit. The plan itself is unchanged and still gates completion.
+- When a gate sends the model back to open items or placeholders, the UI now says so
+  ("Continuing: 2 todos open") instead of pausing silently.
+
+## 0.4.7 — 2026-09-26
+
+### Fixed
+
+- **No more "Interrupted" seconds after being asked to fix something.** The
+  loop breaker that stops a session making no progress kept counting from an
+  earlier nudge, so when a gate sent the model back to replace a placeholder or
+  finish a todo, the breaker could stop it 9 seconds later while it was reading
+  the file it had just been told to fix. A gate's instruction now restarts the
+  budget. When the breaker does stop a session it says so, with the round count
+  and the files changed, instead of a bare "Interrupted".
+
+## 0.4.6 — 2026-09-26
+
+### Fixed
+
+- **0.4.5 could fail a turn once a plan had open items.** The open-todo list
+  that 0.4.5 moved onto the user turn was added without a part identity, so the
+  runtime refused to save the message ("invalid user part before save") and the
+  continuation nudge failed. Parts a plugin appends now get their id and
+  session/message identity before the save. Upgrade from 0.4.5.
+
+## 0.4.5 — 2026-09-26
+
+### Fixed
+
+- **Every turn after the first is much faster.** llama-server reuses its cache
+  only for an identical prompt prefix, and the system prompt was changing
+  between steps: the workspace block was added after the first tool call of a
+  turn and dropped again on the next, the planning rule followed the same
+  switch, and the open-todo list was rewritten into the system prompt on every
+  update. Each change made the server re-read the whole conversation, twice
+  per turn (15-23 s at 30k tokens). The system prompt is now constant
+  for a session, and todos travel with the user turn. Measured on Qwen3.8 27B:
+  requests after the first tool call re-read 23-310 tokens (0.3-0.8 s)
+  instead of 6-7k (10-15 s).
+- Title generation and other short side requests no longer land on the
+  conversation's server slot when the server has several.
+- The code-intelligence panel said "Starts automatically for your project's
+  language", which was never true: localcode does not download language
+  servers on its own. It now says "Not running · /lsp to set up".
+
+## 0.4.4 — 2026-09-26
+
+### Fixed
+
+- **The first screen is the prompt, not the model picker.** On a fresh install
+  the picker opened over the welcome screen before you had typed anything. It
+  now opens when you send a message with no model loaded, and on `/models`.
+- **Sessions know which model they run.** A session opened through the picker
+  told the model it was `localcode/__pending__` (the launcher's placeholder
+  for "no model yet"), so "what model are you?" got that back. A picked model
+  now carries its alias on the wire, and the runtime substitutes the loaded
+  model's name into the system prompt.
+- 0.4.3 never reached PyPI: its release gate caught a second version string
+  left at 0.4.2. This release carries the 0.4.3 changes below.
+
+## 0.4.3 — 2026-09-26
+
+### Changed
+
+- **The first answer of a session starts sooner.** When a model loads, the
+  server now pre-reads the part of the first request that never changes (the
+  system prompt and tool schemas, 3-5k tokens) before you have typed anything.
+  The runtime learns that prefix from the first turn you run with a model
+  (it keeps the token ids only, a few KB per model, under the run dir) and
+  replays it on every later load. Measured on Apple silicon: the first request's
+  prompt reading drops from 2.7 s to 0.5 s on Gemma 4 12B and from 6.3 s to
+  under 0.1 s on Qwen3.8 27B; on a 16 GB Mac that is most of the wait before
+  the first token. Turns after the first were already cached. Off switch:
+  `LOCALCODE_PROMPT_WARMUP=0`. The environment block carries today's date, so
+  the first load of a day still reads the tail after it once.
+
+## 0.4.2 — 2026-09-23
+
+### Changed
+
+- **A second terminal attaches instead of being refused.** Running `localcode`
+  while a session is open in another window now opens another window on the
+  same model server (one llama-server per machine, any number of windows),
+  the way other terminal agents behave. Closing the second window leaves the
+  first session's server running. The old message ("already running, use its
+  /models menu") is gone.
+- **Half the tokens before the first answer.** Tool descriptions sent to the
+  model are rewritten for local models: 15,000 characters down to 7,000 with
+  the same rules (absolute paths, read before edit, unique match). The first
+  request of a session drops from about 5,000 tokens to about 3,000, which is
+  the difference between 12 s and 7 s to the first token on a 16 GB M1.
+- **Tool schemas are compacted for local models the way Codex does it.** Any
+  tool schema over 2 KB (typically an MCP server's) loses nested parameter
+  descriptions, then definitions, then depth beyond three levels, then
+  anyOf/oneOf, stopping as soon as it fits. Built-in tools are small and keep
+  their descriptions.
+
+## 0.4.1 — 2026-09-22
+
+### Changed
+
+- The model picker is titled "Select a model" (was "localcode models").
+
+### Fixed
+
+- **A dead model service no longer leaves the picker stuck on "loading…" with
+  Esc doing nothing.** If the supervisor process that owns llama-server dies
+  (killed, crashed), the launcher now ends the session with "the model service
+  stopped unexpectedly, run localcode again" instead of leaving a zombie UI.
+  Inside the UI the control calls time out after 5 s, the status line reads
+  "Model service not running", and the picker shows an error you can dismiss.
+- **Running `localcode` in your home directory no longer stalls for minutes
+  before the first answer.** The runtime's undo/diff snapshots shadow-index the
+  working directory with git before the first message; on a home directory
+  that indexed everything you own (146 s measured). Snapshots are now skipped
+  for the home directory and the first index has a 15 s budget anywhere else;
+  past it, undo/diff are off for that directory and the session answers
+  normally.
+
+## 0.4.0 — 2026-09-22
+
+The stable release of the new default interface. It is 0.4.0a2 plus a
+version-stamped runtime binary; the two pre-release entries below describe
+everything that changed since 0.3.71. Verified by installing each pre-release
+from PyPI into a sandbox with an empty home directory and driving the picker,
+a model load, a turn, a file-writing task, model switching, the vision and
+language-server dialogs, web search, the headless `run` mode, and the
+previous interface.
+
+## 0.4.0a2 — 2026-09-22
+
+### Fixed
+
+- **A fresh install ran the model server on the CPU and then failed to load
+  any model.** The config default for `llama_cpp_gpu_layers` was 0 (CPU mode),
+  which also switched flash attention off, and the quantized KV cache refuses
+  to start without it. The previous interface's setup screen used to write
+  999 into config.toml before the first server start, so the bug only
+  surfaced with the new default interface on a machine with no config. The
+  default is now 999 (every layer on Metal). Found by installing 0.4.0a1 into
+  a sandbox with an empty home directory.
+- `LOCALCODE_MODEL_DIR` (the documented override) is honoured by the new
+  launcher and supervisor; `LOCALCODE_MODELS_DIR` still works.
+
+## 0.4.0a1 — 2026-09-21
+
+### Changed
+
+- **A new default interface.** `localcode` now opens the localcode agent
+  runtime: a fork of opencode, branded, with every cloud feature removed and
+  the same model → quant picker localcode has always had (`/models`). It won
+  our head-to-head harness benchmark against the previous interface and the
+  other candidates, with no timeouts. The previous interface is still there:
+  `localcode --classic` (or `LOCALCODE_FRONTEND=classic`), and it remains
+  the fallback on installs without the UI binary.
+- **The wheel is now tagged for its platform.** `localcode` ships two
+  Apple-Silicon binaries (`llama-server` and the UI runtime), so the wheel is
+  `macosx_13_0_arm64` instead of claiming to be pure Python for any machine.
+  pip refuses it on Intel Macs and Linux instead of failing at first run.
+- **Both binaries run on macOS 13 and newer.** 0.3.71 shipped a `llama-server`
+  built without a deployment target, which required macOS 26 and failed with a
+  dyld error on every older Mac. The build now pins macOS 13, the test suite
+  fails (rather than skips) if that ceiling is ever exceeded, and CI runs on
+  macOS 14 and 15 runners.
+- **Nothing is written into your project.** The runtime's session config and
+  the discipline plugin are loaded from the package and a per-user run
+  directory (`~/.local/share/localcode-agent/run`); the launcher no longer
+  drops `localcode.json` or `.localcode-agent/plugins` into the working
+  directory. (The runtime keeps its own per-project state in
+  `.localcode-agent/`, like before.)
+- **Language servers are installed only when you ask.** `/lsp` lists what is
+  available and installs on confirmation; nothing downloads on its own.
+
+### Added
+
+- `localcode --version`, `localcode --classic`.
+- `scripts/build_ui_binary.sh` rebuilds the UI runtime from the pinned fork
+  commit (`src/localcode/ui/FORK_COMMIT`) in a neutral directory; the test
+  suite checks the shipped binaries for architecture, self-containment, the
+  macOS ceiling, embedded developer paths, and a version that matches the
+  package.
+- `scripts/ui_journeys.sh`: the four critical user journeys (respond, TDD,
+  build a CLI, refuse to delete outside the workspace) against a real model.
+- bun tests for the discipline plugin, the supervisor, and the port guard
+  live in `tests/ui/` and run in CI.
+
+### Removed
+
+- The `opencode-agent/` development harness; everything it did is now inside
+  the package (`src/localcode/ui/`).
+
+## 0.3.64 – 0.3.71 — 2026-08-24 to 2026-08-25
+
+Small releases on the way to the docs site launch, listed together.
+
+### Added
+
+- Qwen 3.8 27B Q8 (31.5 GB) in the catalog for high-memory Macs.
+- `/voice` works out of the box on macOS: whisper, the microphone recorder and
+  piper are bundled.
+- MCP servers can be added from inside the app (`/mcp`, URL first); `/mcp` is
+  a plain inline list like `/skills`.
+- The shell prefix is discoverable: the composer shows a `! for shell` hint.
+
+### Changed
+
+- The status line uses a smooth gradient shimmer; collapsed reasoning blocks
+  name the ctrl+o toggle.
+- `/vision` errors list every vision-capable model.
+- The docs site moved to Astro + Starlight (Node 22); the home page lists real
+  Mac memory configurations (16 to 128 GB).
+
+
+## 0.3.63 — 2026-08-24
+
+### Removed
+
+- **The dead Google/Brave/SerpAPI web-search config keys.** `web_search`
+  searches DuckDuckGo; `google_api_key`, `google_cx`, `brave_api_key` and
+  `serpapi_api_key` were an unused older path that a user could set but that
+  changed nothing. The whole `[search]` section is gone.
+- **The lifecycle-hooks feature** (`.localcode/hooks.toml`, the
+  `session_start` / `user_prompt_submit` / `pre_tool_use` / `post_tool_use`
+  shell hooks, the project-hooks trust store, and the `E2111` error).
+
+### Changed
+
+- Site docs trimmed to be user-facing: dropped dev-only CLI notes, removed
+  commands (`/undo`, `/hooks`, `/paste`), the stale "builds a dedicated runner"
+  experimental-model claim, and the verbose privacy/offline framing.
+
+
+## 0.3.62 — 2026-08-24
+
+### Added
+
+- **Confirm before starting a model download.** Picking a not-downloaded quant
+  in the model picker now asks "Download <name>? (N GB)" before it starts, so an
+  accidental Enter no longer kicks off a multi-GB download. The first-run case
+  (no usable model yet) still downloads without a prompt, since the app needs a
+  model to run.
+- **Cancel an in-flight download.** Press `c` in the picker to abort the focused
+  quant's download; the partial file is removed and any queued download is
+  promoted. A download can no longer only be stopped by quitting the app.
+
+
+## 0.3.61 — 2026-08-24
+
+### Fixed
+
+- **Terminal close no longer orphans the model server.** The app cleaned up its
+  `llama-server` on Ctrl+C and `kill`, but not on `SIGHUP` (closing the terminal
+  window or dropping an SSH session), which left a multi-GB server holding RAM
+  until reboot. SIGHUP now runs the same shutdown path.
+- **Info lines render their formatting instead of printing the tags.** Markup in
+  `append_info` (the approval hint shown on every prompt, the resumed-session
+  header, and others) was written literally, so users saw raw `[dim]...[/]`
+  tags. It now renders, with user/model text escaped and malformed markup
+  falling back to plain text.
+- **`/clear` asks before wiping a conversation.** Clearing the whole history
+  could not be undone yet skipped the confirm dialog every other destructive
+  action uses. It now confirms (and still no-ops instantly when there is nothing
+  to clear).
+- **A mistyped or removed slash command says so.** A bare `/undo` (or a typo)
+  was sent to the model as a message; it now reports "Unknown command" and
+  points at the `/` palette. Pasted paths and normal text still pass through.
+- **`todo_write` renders a clean tool line** instead of dumping its raw
+  `{'todos': [...]}` argument dict, and its summary drops an em-dash.
+- **The quant picker lands on a downloaded quant** when one exists, so a naive
+  Enter reuses local weights instead of starting a fresh multi-GB download.
+- **Corrected the keyboard-help hint** to the keys that actually scroll the chat
+  log, and fixed the active-step label so a long tool label cannot overflow a
+  mid-width terminal.
+
+
+### Changed
+
+- **DiffusionGemma runs inside the bundled `llama-server`.** One binary, one
+  process, `/v1/chat/completions` for every model. The fork now hosts the
+  block-diffusion denoiser (llama.cpp PR #24423) in the server itself
+  (`llama-cpp-turboquant/PATCHES.md`, patch 0005), so the 16 GB model loads
+  ONCE and stays resident instead of being re-mapped by a fresh
+  `llama-diffusion-cli` process on every turn. Turn 2 on the same process:
+  ~1.5 s instead of a multi-second reload stall. The server applies the GGUF's
+  own chat template, so tool calls go through the OpenAI `tools` key and are
+  parsed server-side (no more hand-built Gemma prompt or plain-JSON tool
+  block), the `<|channel>thought ...` preamble comes back as
+  `reasoning_content`, `max_tokens` maps to whole 256-token blocks, and
+  streaming delivers one chunk per committed block. `llama-diffusion-cli` and
+  `llama-diffusion-gemma-visual-server` are no longer shipped;
+  `runtime_diffusion.py`, `diffusion_cli_binary` and the setup-screen special
+  case are gone. `/props` and the status bar see a normal server.
+- Fixed the denoiser's repetition-loop trimmer (inherited from the PR): it
+  compared only every other token at stride 2, so a comma-separated list was
+  cut as a "loop" after a few words.
+
+
+### Fixed (both grounded in the Anki-run logs)
+
+- **`todo_write` churn guard.** A real run made 43 `todo_write` calls that were
+  ALL the same list — completed-count never moved (37% of every action wasted on
+  re-planning). Re-sending a semantically unchanged plan (same items + statuses,
+  nothing newly completed) is now refused with a steer to take a real
+  write/edit/bash action on the in_progress item, and escalates on repeated churn.
+- **Auto-surfaced typecheck diagnostics after a code edit.** In the LSP test run
+  the model used the diagnostic tools ZERO times, so LocalCode now runs the
+  project typecheck FOR it right after a code edit and appends the errors to the
+  tool result — debounced (>=30s apart) and new-errors-only so it never dominates
+  the edit path or nags. Reuses the read-only `project_check`; the completion gate
+  remains the hard barrier, this is early in-context feedback.
+## 0.3.59 — 2026-08-19
+
+### Fixed
+
+- **Headless `run --json` now connects MCP servers.** `connect_all()` ran only
+  in the TUI, so `localcode run --json` (CI, eval harness, scripting) silently
+  got NO MCP tools even with `~/.localcode/mcp.json` configured — an
+  MCP/LSP server would never start. Headless now connects on start and tears
+  down on exit (best-effort: a failing server never breaks the run; no config is
+  a fast no-op). Verified: `tritlo/lsp-mcp` spawns and its tools reach the model
+  in a headless run.
+
+## 0.3.58 — 2026-08-19
+
+### Added
+
+- **`inspect_symbol` tool — read a library's REAL API instead of guessing it.**
+  Given a package name (and optional symbol), it resolves the installed types
+  (`node_modules/**/*.d.ts` for JS/TS, site-packages `.pyi`/source for Python)
+  and returns the actual signature — e.g. `inspect_symbol(module=fsrs,
+  symbol=repeat)` returns `repeat(card, now): Record<Rating, RecordLogItem>`, so
+  the model indexes the result by the rating instead of hallucinating
+  `repeat()[1]`. This is the direct fix for the API-guessing failure class
+  (observed live in an Anki build). It's the "LSP hover" capability exposed as an
+  on-demand TOOL, not a persistent language-server daemon — filesystem-only, no
+  code execution, cheap enough for a 16 GB Mac already running a large local
+  model. The DON'T GUESS prompt section now points the model at it before calling
+  an unfamiliar third-party API. (MCP client support already exists for users who
+  want a full language-server via `~/.localcode/mcp.json`.)
+
+## 0.3.57 — 2026-08-19
+
+### Security
+
+- **Prompt injection via a repository's `package.json` is closed.** The
+  dependency-versions line added in 0.3.55 interpolated dependency NAMES from
+  the repo verbatim into the SYSTEM prompt, so a cloned repository could ship a
+  key like `react\nIGNORE PREVIOUS INSTRUCTIONS…` and steer a tool-capable
+  agent. The manifest is now size-capped before parsing, every decoded shape is
+  type-checked, names must match the npm grammar, majors must be 1–4 digits, and
+  the per-entry and total rendered lengths are capped. Anything failing a check
+  is DROPPED — a rejected string is never interpolated in any form. The block is
+  rendered inside an explicitly labelled untrusted-data fence.
+- **Terminal newlines no longer slip past validation.** Python's `$` also
+  matches immediately BEFORE a final newline, so `^…$` accepted a dependency
+  named `some-name\n` and a version of `1\n.x` — from both the declared and the
+  installed source — putting real line breaks inside the system prompt. Every
+  validator now uses `\A…\Z` anchors with `fullmatch`, and the rendered block is
+  additionally checked for line breaks and fence characters before it is used.
+- **Unicode numeral homoglyphs no longer pass as version majors.** `\d` is
+  Unicode-aware on `str` patterns in Python 3, so a declared version of `١٩`
+  (Arabic-Indic) or an installed `１２` (fullwidth) validated and rendered as
+  `react@١٩` — defeating the homoglyph rejection the rest of the validator
+  implements. Character classes are now explicit ASCII ranges compiled with
+  `re.ASCII`, and the rendered block must be ASCII end to end.
+
+### Fixed
+
+- **The completion gate no longer creates or writes anything inside your
+  repository.** 0.3.56 ran
+  `tsc -b`, which is a build, not a typecheck: it emitted JS, declarations and
+  source maps into the working tree and always wrote `.tsbuildinfo`. Referenced
+  projects are now type-checked read-only with `tsc -p <ref> --noEmit`, with
+  tsc's incremental state redirected to a verified out-of-repo scratch
+  directory. Creation is anchored to an OPEN DIRECTORY HANDLE — the temp
+  directory is opened once, its containment proven by walking `..` with file
+  descriptors and comparing inodes, and the scratch directory created with
+  `os.mkdir(name, dir_fd=…)`, so neither a `TMPDIR` inside the project, a temp
+  directory symlinked into it, nor a symlink swapped in between the check and
+  the create can put anything in the repository. The path handed to tsc is the
+  kernel's own resolved path for the directory that was created, not the string
+  we started from. If no directory outside the repository can be verified, the check
+  REFUSES to run and reports unverified; the earlier fallback ran without the
+  redirect and put a `.tsbuildinfo` back inside the project while reporting
+  clean.
+- **The TUI shows the completion gate's verdict.** `response_done` rebuilt the
+  displayed answer from the streamed model text alone, and everything the loop
+  appended afterwards went through `_render_markdown` to a stdout the TUI worker
+  redirects to `/dev/null` — so a turn persisted as `incomplete`, with a real
+  "typecheck was not verified" reason, rendered in the TUI as "Done". The final
+  text `ask()` returns is now authoritative, and any part of it the user has not
+  already seen is appended to the chat log.
+- **TypeScript reference graphs are covered honestly.** A config carrying BOTH
+  `references` and its own `include`/`files` is now type-checked itself instead
+  of being treated as a pure solution file; an unresolvable reference is an
+  error rather than something to skip because a sibling resolved; and
+  truncation — of the project list, of visited configs, or of graph depth — is
+  reported as unverified. Silently checking less than the whole project can no
+  longer read as clean.
+- **A commented `tsconfig.json` no longer bypasses the gate.** TypeScript has
+  supported comments (and trailing commas) in `tsconfig.json` since 1.8, but the
+  detector used strict `json.load()`; on a commented solution config the parse
+  failed and the gate silently reverted to the inadequate `tsc --noEmit` false
+  clean. Configs are now parsed JSONC-tolerantly in a single string-aware scan —
+  the earlier trailing-comma regex was not string-aware and rewrote a path
+  literal like `"./bad,}"` into `"./bad}"`, losing that project's errors. A
+  parse FAILURE reports "verification unavailable" instead of downgrading.
+- **Timeouts and checker failures are no longer indistinguishable from clean.**
+  `run_project_check_result` returns a structured
+  `clean` / `errors` / `unavailable` / `timed_out` / `failed` outcome, and a
+  no-verdict result now persists for the whole turn: it forces bounded retries,
+  blocks the FINAL completion even when the verification registry was satisfied
+  by an earlier unrelated command, and its reason is carried in the result text
+  so it appears in the TUI and under `--json`. Unexpected exceptions count as
+  failed rather than being swallowed.
+- **Dependency majors are read from installed metadata.** Versions come from
+  `node_modules/<pkg>/package.json` — the actual environment — and are labelled
+  "installed"; the manifest fallback is labelled "declared", and a block drawn
+  from both sources says so instead of claiming either. Specs with no plain
+  numeric major (`workspace:*`, `npm:` aliases, dist-tags, Git URLs, `file:`
+  paths) are dropped rather than rendered as garbage. A non-object manifest root
+  or non-mapping `dependencies` no longer raises out of the helper and silently
+  drops the whole project-stack line.
+
+### Changed
+
+- Event types, field names, ordering and emission sites are unchanged.
+
+## 0.3.56 — 2026-08-19
+
+### Fixed
+
+- **Build-completion typecheck gate now catches errors in Vite/React/TS
+  scaffolds.** The gate that blocks "done" on a red build ran `tsc --noEmit`,
+  which type-checks NOTHING on a modern scaffold whose root `tsconfig.json` is a
+  solution file (`"references": [...]`, no `include`) — so a build with real
+  `tsc` errors could complete as "verified." `project_check` now detects TS
+  project references and type-checks the referenced projects, surfacing the same
+  errors so the completion gate feeds them back to fix. (This release used
+  `tsc -b`, which turned out to write build output into the user's repo; 0.3.57
+  replaced it with a read-only per-reference typecheck.)
+
+### Changed
+
+- **events.py telemetry docs corrected.** Removed the stale "Phase 2 cloud push"
+  / `LOCALCODE_TELEMETRY_URL` design note (never implemented, zero code paths).
+  The event log is local-only; documented that any future remote sink would be a
+  new opt-in feature that must strip user content first, not a flag flip.
+
+## 0.3.55 — 2026-08-19
+
+### Changed
+
+- **Inject dependency versions into the prompt (environment ground truth).** The
+  "Project stack" line already named the stack from marker files; it now also
+  lists the major versions of the project's dependencies (e.g. `tailwindcss@4,
+  @tailwindcss/vite@4, dexie@4, react@19`). The system prompt tells the model to
+  use the CLI/API for THOSE versions, not from memory, and to do a step by hand
+  (write the config file) when a setup command fails with "unknown command /
+  could not determine executable" — a version mismatch, not a retry candidate.
+  Directly targets the class of failure where a model runs a deprecated command
+  (e.g. `npx tailwindcss init`, removed in Tailwind v4) because it can't see the
+  installed version. (0.3.57 hardened this against prompt injection and moved it
+  to installed metadata.)
+
+## 0.3.54 — 2026-08-18
+
+### Changed
+
+- **Plan/checklist discipline aligned with the proven harness prompts (Codex,
+  OpenCode, Claude Code)** for better sequential progression on multi-step work:
+  - System prompt now states the Codex plan discipline explicitly — plan real
+    multi-step work up front, skip the plan for one/two-step tasks, never write a
+    single-step plan, mark each step completed the instant it's done (don't
+    batch), and ADVANCE the in_progress item every round rather than re-exploring.
+  - The per-round todo reminder is now a directive checklist that names the
+    concrete current + next step ("DO NOW: …") and shows N/total done, instead of
+    a passive list — the OpenCode "work the checklist until every item is checked
+    off" pattern, adapted for a small local model.
+
+## 0.3.53 — 2026-08-18
+
+### Fixed
+
+- **`bash` no longer crashes with a `KeyError` when the model omits `command`**
+  (or uses a common alias). It now returns a clear "command is required" message,
+  and accepts `cmd`/`code`/`script`/`shell` as aliases for the command — small
+  models frequently emit those. (bash output was already capped at 30 KB via
+  `RESULT_LIMITS`; that's unchanged.)
+
+## 0.3.52 — 2026-08-18
+
+### Fixed
+
+- **File-tool hardening** (found by adversarial edge-case probing):
+  - `edit_file` no longer **crashes with a `KeyError`** when the model omits
+    `new_string` or `old_string` — it returns a clear, recoverable message.
+  - `read_file` on a **binary file** (image, `.gguf`, compiled artifact) is
+    refused with a one-line note instead of dumping raw bytes into context
+    (bounded 8 KB NUL-byte check, so multi-GB files stay cheap).
+  - `write_file` with a **missing `content` key** is refused instead of silently
+    creating/overwriting the file with `""` (an omitted content arg used to clobber
+    an existing file). An explicit `content=""` is still allowed for a real empty file.
+
+## 0.3.51 — 2026-08-17
+
+### Fixed
+
+- **An empty or malformed stream chunk no longer crashes the turn with "Lost
+  connection to the model server".** The SSE reader stripped the `data: ` prefix
+  then called `json.loads(line)` directly — so an empty `data:` payload, a
+  keepalive comment (`: ...`), or a whitespace-only line raised `Expecting value:
+  line 1 column 1 (char 0)`, which aborted the whole stream and surfaced as a
+  connection loss (seen live on a large-context Muse Glimmer Q8 run with ~19k-token
+  prompts). The reader now skips empty/comment/non-JSON chunks and keeps reading;
+  a single hiccup can't kill the turn.
+
+## 0.3.50 — 2026-08-17
+
+### Fixed
+
+- **`read_file` on a directory returns the listing instead of erroring.** Live
+  traces showed the model routinely calling `read_file` on a folder (confusing it
+  with `list_files`), getting `IsADirectoryError`, and burning a whole round
+  before retrying — painful on slow models (~40-90 s/round). It now hands back the
+  directory contents plus a "use list_files for directories" nudge, so the round
+  is productive.
+- **System prompt discourages over-exploration.** Live logs showed the agent
+  walking an entire existing codebase file-by-file (15+ reads/lists across 20+
+  minutes) with zero writes. The prompt now says: explore only the files the task
+  needs, and once you've seen enough (a handful of files) START WRITING — several
+  reads/lists in a row without a write means you're over-exploring.
+
+## 0.3.49 — 2026-08-17
+
+### Fixed
+
+- **The agent stops re-reading files it already has.** Real session traces showed
+  ~68% of all `read_file` calls were re-reads of a handful of actively-used files
+  (one `App.tsx` read 40× after being written), making long coding tasks feel
+  read-heavy instead of write-heavy. Root cause: context aging treated `read_file`
+  results as "replayable" and aged them out after the recent window (while write/
+  edit diffs are never aged), so a file the model read fell out of context and it
+  re-read it — and the system prompt told it to. Fix:
+  - Context aging now **protects the latest read of the ~5 hottest (most-recently-
+    read) files** from being aged out, mirroring how write/edit results are kept —
+    bounded so prefill/TTFT stays capped.
+  - System prompt: explicit "you already have a file's content after reading OR
+    writing it — do NOT re-read to verify"; prefer a complete `write_file` /
+    `multi_edit` over long read→edit→read loops; batch changes and verify ONCE
+    instead of rebuilding after every edit.
+
+## 0.3.48 — 2026-08-17
+
+### Added
+
+- **Approval prompt now has a `4` = "stop asking" option.** On any permission
+  prompt, pressing `4` approves the current action AND turns off approval prompts
+  for the rest of the session (flips autonomy to FULL_AUTO — everything
+  auto-approved), the same state `/permissions` toggles. Re-enable prompts with
+  `/permissions`. Prompt hint and the invalid-key reminder updated to show it.
+
+## 0.3.47 — 2026-08-16
+
+### Fixed
+
+- **A reasoning cap trip no longer throws the whole turn away.** When the model
+  reasoned past the per-round cap *without a detected loop* (e.g. a slow dense
+  model doing a big planning pass), the turn hard-failed with "Stopped: model
+  reasoning exceeded the per-round cap" and produced nothing. Now a cap trip is
+  handled exactly like a detected loop: the aborted (empty) round is dropped and
+  re-run with thinking OFF (up to the recovery budget), so the model **acts**
+  instead of planning forever; only if it keeps over-reasoning does the turn end,
+  with an honest message. Observed on Qwen 3.8 27B Q8: 10 min of legitimate
+  planning, then total failure.
+- **The reasoning time cap was tuned for fast models and aborted slow ones
+  mid-thought.** It assumed ~50-75 tok/s; a dense model at ~17 tok/s hit the 600 s
+  cap at only ~5.7k reasoning tokens — well under the 80k-char runaway limit, i.e.
+  it aborted *normal* reasoning. Raised to 1800 s so the speed-independent char
+  cap (~20k tokens) and the ~1 s structural loop detector remain the real guards.
+
+### Notes
+
+- **Hidden thinking is off by default** (`internal_thinking_mode = "off"`; a fresh
+  config resolves to off). Turn it on per-session with `/thinking auto`. Reasoning
+  models (Qwen 3.x, Muse Glimmer) are much faster to first action with thinking
+  off, especially the slower dense quants.
+
+## 0.3.46 — 2026-08-16
+
+### Fixed
+
+- **Live "thinking" now streams word-by-word instead of lurching a whole line at
+  a time.** The reasoning stream (`stream_thinking`) only flushed on a newline,
+  so the on-screen thinking froze until a line completed, then snapped the whole
+  line in at once — very visible on slow/dense models (e.g. Qwen 3.8 27B at ~17
+  tok/s, where a line takes ~2 s). The answer stream already flushed on word
+  boundaries; thinking now does the same, rendering the trailing partial line in
+  place (pop-and-rewrite, scoped to one logical line, guarded by an at-tail
+  check) and committing to history on newline. Verified with the real-widget
+  Textual pilot + unit tests. Note: this is a smoothness fix; raw generation
+  speed is still governed by the model — dense models (Qwen 3.8, Muse Glimmer)
+  decode slower than the ~3B-active MoEs (Qwen 3.6, Gemma MoE).
+
+## 0.3.45 — 2026-08-16
+
+### Added
+
+- **Meta Muse Glimmer 30B support.** Meta's multimodal agentic model built for
+  local deployment (Meta Superintelligence Lab, Aug 2026; Apache 2.0) — multi-step
+  reasoning, tool use, failure recovery, and vision in one 30B model. Uses the
+  unsloth GGUF (`unsloth/Muse-Glimmer-30B-GGUF`, UD-Q4_K_XL, 15.9 GB) with the
+  BF16 perception encoder for image input. Its `muse_glimmer` architecture isn't
+  in the TurboQuant server, so — like North-Mini-Code and DiffusionGemma —
+  LocalCode builds a dedicated stock `llama-server` from current llama.cpp (PR
+  #26841) on first use (one-time, ~5-12 min, cached) and serves it with stock
+  flags + `--jinja` (required by its chat template). Pickable in the model
+  picker; experimental (not auto-recommended — runs without TurboQuant KV
+  compression). 32 GB+ unified memory recommended.
+
+  Verified live on the rebuilt server: loads (multimodal), coherent text and
+  code, correct arithmetic, native tool-calling via `--jinja`, vision (described
+  a test image), and a full multi-round agentic task through LocalCode's runtime
+  (write + read + todo across ~8 rounds, 73k-token accumulated context,
+  `model_done`). New `ensure_muse_server` builder + `muse_server_binary` config +
+  runtime routing; catalog/test guards updated.
+
+## 0.3.44 — 2026-08-16
+
+### Fixed
+
+- **Qwen 3.x sessions no longer crash with "Lost connection / HTTP 500" after
+  the first few turns.** Each round the agent appends an ephemeral context block
+  (ledger + filesystem state + todo list) as a trailing `system` message. Qwen
+  3.x's chat template raises `System message must be at the beginning` on any
+  non-leading system message, which llama-server returns as HTTP 500 — so once
+  that block became non-empty (a real multi-turn session with file changes), it
+  fired **every round** and ended the turn with E3102. Qwen-family models now
+  receive that block as a `user` turn instead (verified live: identical content
+  returns 500 as `system`, 200 as `user`); Gemma keeps `system` (a user turn
+  made it re-greet each round). Regression test in
+  `tests/test_ephemeral_context_role.py`. This was latent in 0.3.42's Qwen 3.8
+  support — single-tool smoke tests never populated the block, so it only
+  surfaced under real multi-turn use.
+
+## 0.3.43 — 2026-08-16
+
+### Fixed
+
+- **Setup screen no longer claims "one-time download" for a model that's
+  already on disk.** The model step used a binary-GiB size threshold
+  (`size_gb * 1024**3`) to decide "downloaded vs partial", but the catalog's
+  `size_gb` is decimal GB — so a fully-present model read ~7% undersized and
+  was labelled "Resume model (~38.5 GB)" with a misleading "one-time download ·
+  cached for future launches" caption every launch. It now reuses the canonical
+  `_is_complete_download` check (decimal GB, 3% tolerance): a present model
+  shows "Model ready (~N GB)" and a "loading into memory" note; the
+  download-framing captions only appear when a download is actually pending.
+
+## 0.3.42 — 2026-08-16
+
+### Added
+
+- **Qwen 3.8 27B — now fully supported.** 0.3.41 removed it because the bundled
+  server couldn't load the architecture; this release fixes the TurboQuant fork
+  so it loads and runs. Qwen 3.8 is a dense 27B hybrid attention + Mamba-2 SSM
+  model with a Multi-Token-Prediction (`nextn`) layer. The `qwen35` loader now:
+  - reads `nextn.predict_layers` and treats only the real transformer blocks as
+    attention/SSM layers (the trailing MTP block is no longer misread as an SSM
+    layer — that was the `blk.64.ssm_conv1d.weight` crash);
+  - registers and loads the four `nextn.*` tensors (classified as per-layer
+    repeating tensors, so their `blk.N.nextn.*` names resolve);
+  - runs the forward pass over the transformer stack only, skipping the MTP block.
+
+  Verified with live runs on the rebuilt static server: loads (health 200,
+  arch `qwen35`, 65 layers), coherent text and code generation, correct
+  arithmetic, tool-calling (`list_files` emitted in Qwen/Hermes format), and
+  vision (CLIP mmproj loads; correctly described a test image). A Gemma 4 12B
+  regression run confirms existing models still load on the same binary.
+  Catalog entry: `Qwen3.8-27B-UD-Q4_K_XL` (17.9 GB Q4, 32 GB+ Macs), with the
+  F16 mmproj for image input.
+
+## 0.3.41 — 2026-08-16
+
+### Reverted
+
+- **Qwen 3.8 27B removed.** 0.3.40 added it to the catalog, but a live load test
+  showed the bundled TurboQuant server **cannot load it**: Qwen 3.8 is a hybrid
+  attention+SSM model with a Multi-Token-Prediction (`nextn`) layer that the
+  server's `qwen35` loader doesn't handle — it treats the MTP layer as an SSM
+  layer and crashes with a missing-tensor error (`blk.64.ssm_conv1d.weight`).
+  Rather than ship a model that fails to load, the entry is removed until the
+  server supports the architecture.
+
+### Added
+
+- Catalog consistency test: every downloadable `ModelChoice` must map to a
+  `MODEL_GROUPS` picker entry, so a future catalog addition can never again be
+  invisible in the model picker.
+
+## 0.3.40 — 2026-08-15
+
+### Model catalog
+
+- **Qwen 3.8 27B** — added Unsloth's new `Qwen3.8-27B-GGUF`: a **dense**
+  vision-language model (image input via the F16 mmproj), **thinking on by
+  default**, native **262K** context. Two curated quants — **UD-Q4_K_XL**
+  (17.9 GB, ≥32 GB Macs) and near-lossless **UD-Q8_K_XL** (31.5 GB, ≥64 GB).
+  It runs on the bundled TurboQuant server's native `qwen35` dense architecture
+  (turbo4 KV + context checkpoints), and automatically gets Qwen's vendor-optimal
+  sampler (temp 0.6 thinking / 0.7 instruct, top_k 20, min_p 0), the Qwen
+  tool-calling adapter, and the chat-template thinking budget — full parity with
+  the existing Qwen 3.6 entries.
+
+## 0.3.39 — 2026-08-09
+
+### Fixed
+
+- **The reasoning ("thinking") indicator no longer lingers after you press Esc.**
+  Esc-to-interrupt cancels the turn worker, which lands in `WorkerState.CANCELLED`
+  — but the worker-state handler only cleaned up on `SUCCESS`/`ERROR`, so a cancel
+  never finalized the turn: the animated `◆ thinking…` indicator kept spinning
+  and input stayed wedged (`_agent_busy` stuck `True`). Cancelled agent turns now
+  finalize like any other, so the indicator disappears and input is restored.
+
+### Docs
+
+- Dropped the redundant "Intel Mac — Not supported" row from the tested-hardware
+  table; the Apple Silicon requirement is already stated under Requirements.
+
+## 0.3.38 — 2026-08-09
+
+### Fixed
+
+- **Honest headless exit codes (for real this time).** `localcode run --json`
+  decided its exit status from `emitter.last_turn_end`, but `turn_end` is
+  emitted to the events file, not through the `OutputManager` callback the
+  emitter listens on — so that dict was always empty and *every* headless run
+  exited `0` / `status:"ok"` / `reason:"completed"`, even on `stall_exhausted`,
+  `max_rounds`, `blocked_question`, or an errored loop. CI and eval consumers
+  keying on the exit code treated every failure as a pass. The exit decision
+  now reads the completion status the loop persists on the app each turn.
+- **`glob` no longer hides real files behind noise directories.** The
+  `.git` / `node_modules` / `.venv` / `__pycache__` exclusion ran *after* the
+  100-item cap, so in a repo whose 100 most-recently-modified matches were
+  dominated by `node_modules/` the tool returned truncated results — or "No
+  matches" — while real source sat just past the cut. Exclude first, then cap.
+- **Protocol outcome: a missing terminal field no longer becomes the string
+  `"None"`.** `outcome_from_parse` used `str(x.get(k) if x else "") or ""`; a
+  `result` event without an optional field (`final_text` is optional) produced
+  the literal `"None"` (truthy, so the trailing `or ""` couldn't rescue it),
+  polluting every normalized `RunOutcome`. Coalesce to `""` before `str()`.
+
+## 0.3.37 — 2026-08-01
+
+### Fixed
+- **Calmer error UX.** A tool returning an error is normal, recoverable agentic
+  work (the model reads it and adjusts) — but LocalCode painted every one in
+  alarm-red, so routine successful runs *looked* like they were failing. Now:
+  guardrail steers (read-before-edit / overwrite-staleness redirects) render as
+  a quiet neutral note, other recovered tool errors render calm amber, and red
+  is reserved exclusively for terminal, turn-ending failures.
+
+### Docs
+- README tested-hardware table adds the top-memory laptop row and
+  notes that Linux is CI/dev-only while Apple Silicon (Metal) is the supported
+  target.
+
+## 0.3.36 — 2026-07-21
+
+### Added
+- **Capability-aware reasoning requests.** A typed model/provider registry
+  (`reasoning_capabilities.py`) now drives request construction: llama.cpp gets
+  chat-template thinking controls, OpenAI-style providers get `reasoning_effort`,
+  the sampler thinking-budget is only sent for templates that can enforce it, and
+  diffusion models can no longer accidentally enable a reasoning channel they
+  don't have.
+- **Compaction protocol validation.** Compaction now refuses to emit a transcript
+  with a dangling tool call or an orphaned tool result — it returns the original
+  messages instead, preventing a class of wedged-model states.
+- **Configurable round cap + reasoning flags.** New `max_rounds` setting
+  (0 = unlimited, as before; positive caps the loop for batch/eval), plus
+  `run` CLI flags `--max-rounds`, `--thinking {off,auto,on}`, and
+  `--thinking-budget` so a headless run can set the reasoning policy and budget
+  without env vars. Explicit recovery-lifecycle events (`recovery_scheduled` /
+  `recovery_completed` / `recovery_exhausted`, `generation_aborted`) for
+  observability.
+- **Honest headless exit codes.** `run --json` now returns a non-zero exit with
+  status `incomplete` (and the loop's exit reason) when a turn ends without
+  completing, instead of always reporting `ok`.
+- **Bounded continuation** for output-limit truncation: valid visible text is
+  preserved and the model is asked to resume from the exact cutoff (capped, no
+  recap), while partial tool calls are still discarded and never executed.
+
+### Changed
+- Per-round recovery state is now a single immutable `NextRoundPolicy` snapshot
+  instead of a parallel boolean, and `on` remains unconditionally on (the 0.3.35
+  contract).
+
+## 0.3.35 — 2026-07-21
+
+### Changed
+- **`/thinking on` is always-on again.** 0.3.34 made `on` skip the reasoning
+  channel on "mechanical" stages. That was wrong on two counts: it silently
+  broke the explicit opt-in (`on` should mean *on*), and the stage reflects the
+  last completed action, not what the next round must decide — a round after a
+  read/edit during `implement` may genuinely need reasoning, and gating it off
+  killed that. Reverted: `on` forces thinking every round; `auto` remains the
+  stage-aware policy. Reasoning-loop prevention stays where it belongs and does
+  not lie about intent — the server-side thinking budget, the periodicity
+  detector, and the verified no-thinking retry (all from 0.3.34).
+
+## 0.3.34 — 2026-07-19
+
+### Fixed
+- **Cmd+C beep — the real cause.** Mouse capture was left ON in the primary
+  `localcode` entry point (`app.run()` with Textual's `mouse=True` default),
+  which disables the terminal's native selection, so Cmd+C on an empty native
+  selection rang the terminal bell. The mouse-off default already existed in
+  the `lc-tui` path but never reached `localcode`. Both entry points now launch
+  with mouse capture off (opt back in with `LOCALCODE_MOUSE=1`).
+- **Copy beep (OSC 52).** The clipboard fallback sequence was terminated with
+  BEL (`\a`); a terminal that doesn't consume it rendered an audible beep. Now
+  terminated with `ST` (`ESC \`).
+
+- **No more "work at `$HOME`".** When launched outside any project (no
+  `.git`/`package.json`/etc. marker), the target-location directive fell back
+  to the user's home dir and told the model *"the project root is
+  /Users/&lt;name&gt;, create all files under that root"* — so it tried to build in
+  `$HOME` or fought the path the user named in the task. That directive is now
+  suppressed in the unanchored case; the model follows the location from the
+  request.
+- **Scrollbars grey everywhere.** The model/version pickers (and any other
+  scrollable widget) inherited Textual's blue default scroller. A global rule
+  now makes every scrollbar the app's muted grey.
+
+### Changed
+- **Stronger tool-usage guidance in the system prompt.** When ONLINE, the model
+  is now told to prefer its tools — `web_search`/`web_fetch` for current facts,
+  versions, and library docs, plus its skills — over writing from memory. When
+  OFFLINE, it's told to lean on local skills and installed tools rather than
+  stalling on the missing network.
+
+### Reasoning-loop recovery (small-model degeneration)
+- **`on` no longer reasons on mechanical rounds.** With thinking set to `on`,
+  the reasoning channel is now skipped on rounds explicitly marked mechanical
+  (post-write implement / verify / running / complete) — there is nothing to
+  reason about there, and forcing the degeneration-prone channel onto a
+  mechanical round is what lets a small model spiral into a repetition loop.
+  This bounds loop *incidence* at the policy layer (the `auto` policy already
+  did this); reasoning stages and un-staged rounds still think, so `on` still
+  means "reason deeply". Composes with the three layers below, which catch any
+  residual loop.
+- **Sampler-level thinking budget.** Every thinking request now sends llama.cpp
+  a `thinking_budget_tokens` (8192) so the server forces the template's
+  end-of-thinking transition and the *same* generation moves on to a tool call,
+  instead of the reasoning channel running unbounded. This is the primary fix;
+  the char/time caps are now compatibility backstops for templates whose think
+  tags the server can't identify.
+- **Degenerate-loop detector + auto-recovery.** A content-agnostic detector
+  spots an exact repetition loop in the reasoning stream (a phrase cycling
+  forever) within about a second, and the round retries once with thinking
+  disabled — a decoding-mode switch that actually breaks the loop, instead of
+  burning minutes to the length cap. Non-repeating runaways still hit the
+  char/time cap with a clear message.
+
+## 0.3.33 — 2026-07-19
+
+### Sampling — vendor-optimal parameters per model (fixes the reasoning runaway)
+
+The endless-reasoning hang was a **sampling bug**, not just a missing cap. localcode
+was sending Qwen a too-wide `top_k` (40 — the server default, never overridden),
+too-hot temperature, and `repeat_penalty = 1.05` — which Qwen explicitly warns
+against because a repeat penalty **starves the EOS token**, so the model never
+stops. `top_k`, `top_p`, `presence_penalty`, and `min_p = 0` were never forwarded
+to the server at all.
+
+Each model now gets its **official vendor-recommended sampler**, forwarded verbatim:
+
+| Model | temp | top_p | top_k | min_p | presence_pen | repeat_pen |
+|---|---|---|---|---|---|---|
+| **Qwen 3.6** (thinking, coding) | 0.6 | 0.95 | 20 | 0 | 0 | 1.0 |
+| **Qwen 3.6** (instruct) | 0.7 | 0.80 | 20 | 0 | 1.5 | 1.0 |
+| **Gemma 4** | 1.0 | 0.95 | 64 | 0 | 0 | 1.0 |
+| **North-Mini-Code** (Cohere) | 1.0 | 0.95 | 0 (off) | 0 | 0 | 1.0 |
+
+Sources: the Qwen3.6-35B-A3B model card + Unsloth guide, the Gemma team's inference
+config, and Cohere's North-Mini-Code card. The sampler is now the single source of
+truth (the old "tuned but never sent" `_options` knobs and the `_coding_temperature`
+0.25 cap that fought the vendor values are gone). A user-set temperature can still
+only lower the vendor value.
+
+**Both Google models are handled — deliberately differently.** Gemma 4 (above) runs
+autoregressively through llama-server, so it needed explicit params (the server
+default `top_k=40` was wrong). **DiffusionGemma** runs through `llama-diffusion-cli`
+with the Entropy-Bound decoder, whose `--diffusion-eb-t-min/t-max/max-steps` all
+default to **"from model metadata"** — i.e. the model ships its own recommended
+values. So DiffusionGemma correctly inherits them and localcode does NOT override
+them; hardcoding constants there would replace the model's own tuning. Same lesson,
+opposite action: "trust the default" was the bug for llama-server, but is correct for
+the diffusion CLI.
+
+## 0.3.32 — 2026-07-19
+
+### UI
+
+- **Reasoning streams live.** The model's thinking now renders in the chat log
+  as it arrives (dimmed, line by line, like Claude Code / Codex) instead of
+  hiding behind a spinner and appearing only at the end. You can see it working
+  every step — no more "9k tokens, no output, is it stuck?". The streamed lines
+  are recorded in history so a resize or toggle doesn't wipe them.
+- **Input scrollbar matches the app.** The chat input's scrollbar was a brand
+  blue that clashed with the grey scrollbars everywhere else; it's now grey.
+
+### Reliability
+
+- **Runaway-reasoning guard re-enabled.** A model can loop in its thinking
+  phase forever (observed: 29 minutes / 94.8k tokens on Qwen Q8, no output).
+  The per-round thinking cap — disabled in April because its old bounds
+  (90 s / 4000 chars) cut *legitimate* reasoning — is back with generous
+  bounds (10 min / ~20k tokens) that only catch a true runaway, never normal
+  thinking. On abort the user now gets a clear message telling them to try
+  `/thinking off` or a faster model.
+- **Turn-ending notices now show in the TUI.** `print_info` wrote only to
+  stdout, so messages like the reasoning-cap abort were invisible in the TUI —
+  a turn would just stop with no explanation. A new `notice` path emits an
+  event the TUI renders.
+
+### Model catalog
+
+- **Removed the confusing QAT duplicates.** The Gemma QAT entries added earlier
+  were single-quant repos that showed up as a second "Gemma 4 12B / 26B" next
+  to the originals and browsed to just one row. Reverted to the clean Gemma
+  lineup; the July-16 refreshed-weights advisory stays.
+- **Quant browser hides sidecar files.** Vision projectors (`mmproj-*`),
+  speculative-decoding draft heads (`mtp-*`), and files in subfolders no longer
+  appear as tiny "0.5 GB" rows in the quant picker — only real, selectable
+  model weights are listed.
+
+## 0.3.31 — 2026-07-19
+
+### Security
+
+Hardening pass from a full security audit of the tool trust boundary. The
+threat model: the local model's tool output is steerable by prompt injection
+(a hostile README or source comment read into context), so the question is
+what can execute without the user's consent.
+
+- **Autonomy-independent safety hard-block.** A new pre-dispatch layer runs
+  before every tool in every mode (including `full_auto` and headless) and
+  cannot be overridden. It blocks only catastrophic shell with no legitimate
+  use — `rm -rf /` (or `~`/`$HOME`), `mkfs`, `dd of=/dev/…`, `> /dev/sd*`,
+  `chmod -R 777 /`, fork bombs, `> /etc/`, `wipefs` — from **both** `bash` and
+  `background_process`, and refuses writes to credential/key files (`~/.ssh/*`,
+  `~/.aws/*`, `id_rsa`, `authorized_keys`, `.netrc`, `credentials`,
+  `/etc/shadow`). Matching is anchored and precise: it never fires on a command
+  that merely *mentions* the text (`grep "DROP TABLE"`, `cat notes_about_mkfs.md`)
+  and never on the project's own `tokenizer.py` / `api_keys.py`.
+- **High-risk-but-legit commands now confirm instead of running silently.**
+  `curl … | sh`, `git push --force`, and `sudo rm` are not hard-blocked (they
+  have real uses) — they now prompt for approval, where before they ran with no
+  prompt.
+- **`background_process` now goes through the approval gate.** Previously it
+  ran `shell=True` on the raw model command with no prompt — the same command
+  that `bash` would ask about. It is now confirmed like `bash`.
+- **`suggest` (read-only) mode actually confirms writes.** File-write tools
+  now prompt in suggest mode instead of executing silently.
+- **Project hooks require explicit trust.** A repo's `.localcode/hooks.toml`
+  runs shell at session start / on every prompt / before every tool. It is no
+  longer loaded just because you opened the folder — that was remote code
+  execution on `git clone && localcode`. Untrusted project hooks are disabled;
+  review them with `/hooks` and enable with `/hooks trust` (re-prompts if the
+  file changes). Global `~/.localcode/hooks.toml` stays trusted.
+- **No more arbitrary `npm run` at the verify step.** The auto-verification
+  that runs after a build no longer executes `npm run <script>` (an arbitrary
+  shell string from the repo's `package.json`); it runs the `tsc --noEmit`
+  binary directly, which executes no project code.
+- **Download integrity pinning.** Catalog entries gained optional `revision`
+  (pin to a commit SHA/tag instead of the mutable `main` tip) and `sha256`
+  (verified after download; the file is deleted and rejected on mismatch).
+- **`list_files` no longer un-hides `.env`.** It was the one dotfile the
+  listing surfaced; now hidden like the rest so it isn't advertised to the
+  model.
+
+## 0.3.30 — 2026-07-19
+
+### New features
+
+- **`/delete` slash command** — remove downloaded models to free disk space.
+  Bare `/delete` lists what's on disk with human-readable sizes; `/delete
+  <number or name>` previews exactly which files would be removed and how much
+  space that frees; only `/delete <target> confirm` actually deletes. The
+  currently loaded model and in-flight downloads are refused with a clear
+  message, partial downloads (`.part` files, undersized GGUFs, and hub resume
+  state) are cleaned up, and a vision sidecar shared between quants of the
+  same family is only removed with its last remaining model.
+
+### Model catalog
+
+- **Gemma 4 QAT entries** — Unsloth's quantization-aware-trained repos join
+  the catalog: 12B QAT (6.7 GB, lightest full-quality pick for 16 GB Macs),
+  26B-A4B QAT (14.3 GB, for 32 GB), and the catalog's first dense 31B entry
+  (17.3 GB QAT, best on 48-64 GB). QAT weights are trained quantized, so Q4
+  keeps near-BF16 quality.
+- **Re-download advisory** — Google silently refreshed all Gemma 4 GGUF
+  weights on 2026-07-16 (tool-calling and vision fixes, same filenames).
+  Gemma catalog notes now flag that copies downloaded before then are stale;
+  use `/delete` and re-download to pick up the fixes.
+- **Delisted the non-QAT Gemma 4 12B Q4 entry** — superseded outright by the
+  12B QAT entry (smaller file, near-BF16 quality). Already-downloaded copies
+  keep working and the repo remains browsable; the curated picker just no
+  longer offers the weaker duplicate. The 26B IQ3_S (only 26B that fits
+  16 GB, measured 95.1% HumanEval), 12B BF16 (reference baseline), and Q8
+  entries remain — their repos carry the refreshed 2026-07-16 weights.
+- Fixed the DiffusionGemma browse note recommending a quant that does not
+  exist in its repo (it ships plain Q4_K_M/Q5_K_M/Q6_K/Q8_0/BF16 only).
+
+## 0.3.23 — 2026-07-12
+
+### Agent harness
+
+- Added a deterministic discover, plan, implement, verify, repair, and complete
+  task state machine with conservative goal classification.
+- Added hash-bound verification evidence that becomes stale when code, commands,
+  or relevant environment values change. Unverified edits can no longer be
+  reported as completed after the retry gate expires.
+- Added adaptive reasoning and TTFT-driven hot-context replay limits for fast
+  long-running work on local hybrid-memory models.
+- Added failure-aware shell assessment that distinguishes exit status from task
+  success, including masked failures, fallbacks, and unsafe pipelines.
+
+### Tools and extensibility
+
+- Added deterministic symbol, definition, and reference navigation.
+- Added supervised background processes with stable IDs, ownership, durable
+  logs, incremental polling, status, and explicit stopping.
+- Added pre/post-tool, post-edit, pre-completion, and post-compaction hooks.
+- Added progressive Agent Skills discovery across LocalCode, `.agents`, Claude,
+  and OpenCode layouts while bounding catalog prompt cost.
+
+## 0.3.0 — 2026-04-28
+
+First open-source release.
+
+### Licensing
+
+- Switched from proprietary to **Apache 2.0**.
+- Added Apache 2.0 license file, SPDX identifier in `pyproject.toml`, and OSI
+  classifier.
+
+### Agent loop
+
+- **Loop split**: the 964-line monolith in `agent/loop.py` is now spread across
+  focused modules: `goal.py` (intent inference), `streaming.py` (token/event
+  collection), `tool_execution.py` (dedup + oversize guards), `tool_orchestration.py`
+  (parallel dispatch), `turn_finalization.py` (telemetry + persistence),
+  `hooks.py` (lifecycle hooks), `prompt_context.py` (system prompt assembly),
+  `app_tasks.py` (build-app stage inference).
+- **CLI → entrypoint**: `cli.py` renamed to `entrypoint.py` and rewritten to own
+  argv parsing, subcommands (`config-init`, `setup`, `benchmark`, `status`,
+  `models`, `unstick`), and GPU-unlock signaling (exit 42 → `sysctl iogpu.wired_limit`).
+
+### New features
+
+- **Deterministic app launcher** (`launcher.py` + `tools/launch_app.py`) detects
+  `package.json` / `pyproject.toml` / static sites, picks a free port, starts
+  the process, verifies localhost reachable, and records PID/port/URL in
+  `process_registry.py`.
+- **Task tracking**: `SessionState` carries `current_task` and `recent_tasks`
+  with goal type, stage, port, completion status, and blocked reason. History
+  DB gained 9 new columns (additive migration).
+- **Adaptive thinking**: `should_use_thinking()` decouples runtime mode from
+  internal thinking policy. Configurable via `LOCALCODE_INTERNAL_THINKING_MODE`
+  or the `/thinking off|auto` slash command.
+- **Dynamic skills**: `select_dynamic_skills()` injects targeted skill cards
+  based on the last failed tool, then current-turn intent, with a soft prompt
+  budget cap.
+- **Destructive-write guards**: `write_file` rejects calls that would collapse
+  a 60+ line source file to fewer than 20 lines. `multi_edit` simulates its
+  edits before applying and rejects the same pattern.
+- **Recovery modes**: when `tool_args_limit` fires repeatedly during a build,
+  the loop escalates to `large_write` (encourage append/edit) and
+  `large_write_final` (remove `write_file` from the schema entirely),
+  preventing the model from looping on monolithic writes. Same `repeat_failed:<tool>`
+  recovery applies generically when any tool fails the same call twice.
+
+### Hardening
+
+- **`clean_env()`** strips `MallocStackLogging*` and `MallocNanoZone` from
+  subprocess environments. Threaded through `health.py`, `recovery.py`,
+  `hooks.py`, `verification.py`, `launcher.py`.
+- **Bash tool**: tree-output compression for results >20 KB, smarter detached
+  server detection, port-listening check, startup-command hinting.
+- **Read file**: default limit dropped from 2000 lines to 240 / 12 KB cap with
+  explicit offset/limit hint when truncated, preventing accidental prompt bloat.
+
+### Prompts
+
+- `SYSTEM_PROMPT` split into `MINIMAL_CORE` / `BASELINE` / `TIGHT` variants.
+- `sections.py` refactored to render 7 cacheable sections via a render cache —
+  preparation for prompt caching.
+
+### TUI
+
+- Removed `/mode` and `/plan show|off` slash commands (planning is now an
+  artifact, not a tool gate).
+- Added `/thinking off|auto` to control the internal reasoning policy.
+- Cost display replaced with in/out/total token counts.
+- Task stage now shown in footer status bar.
+
+### Tooling & ops
+
+- New `scripts/analyze_events.py` — telemetry analyzer over `.localcode/events.jsonl`.
+- New `scripts/audit_release.py` — flags generated artifacts (`sample_learning_app*/`,
+  `logo/`, `*.log`) accidentally mixed with core changes before release.
+- 13 new regression tests in `tests/test_agent_event_regressions.py` covering
+  write-file refusals, completion gates, launcher heuristics, process registry
+  round-trip, dynamic skill injection, read-file caps, bash backgrounding, and
+  tool-fact extraction.
+
+### Branding
+
+- Added theme-aware logos (`docs/assets/logo/dark.png`, `docs/assets/logo/light.png`)
+  rendered via `<picture>` + `prefers-color-scheme` in the README. GitHub, PyPI,
+  and MkDocs honor the dynamic switch.
+
+## 0.2.x and earlier
+
+See `git log` for history. Key milestones:
+
+- TurboQuant KV cache integration (asymmetric q8\_0-K + turbo4-V).
+- Multi-region mmap patch (commit `3d66675b8`) — fixed Metal OOM by emitting
+  one buffer per contiguous tensor run instead of a single span.
+- `iogpu.wired_limit_mb` auto-unlock + LaunchDaemon.
+- Anti-loop sampler forwarding, stall-aware history pruning, and prompt overhaul.

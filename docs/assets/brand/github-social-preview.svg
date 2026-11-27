@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640"
+     role="img" aria-labelledby="lc-social-title lc-social-desc">
+  <title id="lc-social-title">localcode — Agentic coding. Local models. On your Mac.</title>
+  <desc id="lc-social-desc">The localcode House Mark, a flat geometric redraw of the
+    repository's house logo, beside the lowercase localcode wordmark on a dark ground.
+    Below them the tagline "Agentic coding. Local models. On your Mac.", then "Local models on
+    Apple Silicon. No API key. Local inference by default.", then a footer reading
+    "Apache-2.0 · Apple Silicon · pip install -U localcode".</desc>
+
+  <!--
+    GitHub repository social preview — 1280x640, the exact size GitHub asks for
+    under Settings > General > Social preview. Purpose-built for that slot, not
+    a crop of the docs hero.
+
+    LAYOUT / CROP SAFETY
+    GitHub renders this at 2:1 on the repo page but consumers (Twitter/X, Slack,
+    Discord, link unfurlers) crop toward wider ratios and shrink it hard in
+    feeds. So:
+      - all content sits inside a 112px horizontal / 64px vertical safe inset
+        (~8.75% / 10%), leaving every edge expendable;
+      - the content block spans y 86..563, optically centred on the 320 midline,
+        so a top/bottom crop to 1.91:1 takes only empty ground;
+      - nothing smaller than 24px is used, which is ~6px at a 320px-wide
+        thumbnail — the wordmark and tagline stay the readable layer and the
+        footer degrades to texture rather than to noise.
+
+    COLOUR — the approved cool ramp, hue 225.
+      #0F1113 ink ground · #F2F4F5 bone · #8C98A3 muted · #232A2D hairline
+      #8AB4FF accent: the on-dark lift of brand #2457E6, same hue 225, raised
+      luminance so it holds against ink. Measured 5.80:1 on #0F1113.
+
+    Deliberately absent: gradients, glow, blur, vortex/flow-field art, generated
+    or stock illustration, device mockups, and small print.
+
+    SOURCE OF TRUTH. This file is the editable original; the text is live <text>
+    so the tagline can be changed without a vector editor. The upload artifact is
+    the PNG exported beside it, so live text is correct here rather than a defect.
+    Re-export with: python3 scripts/export_social_preview.py
+  -->
+
+  <rect width="1280" height="640" fill="#0F1113"/>
+  <rect x="0" y="0" width="1280" height="4" fill="#8AB4FF"/>
+
+  <!--
+    Lockup: House Mark + lowercase wordmark.
+
+    The mark is the repository's own logo, redrawn. docs/assets/logo/*.png pairs
+    the wordmark with the house emoji, whose shape is supplied by the viewer's
+    OS; this keeps the parts that make it recognisable and drops the parts that
+    are platform-dependent. Editable original: house-mark.svg.
+
+    tx=107.25 is not arbitrary. The eave overhangs the wall, and its stroke is
+    mitred on a slope, so the leftmost painted pixel sits further left than the
+    path's own x. The offset was set from the rendered pixels, not from the
+    geometry, so the mark's true left edge lands on the same x=112 as the
+    tagline below it.
+  -->
+  <g transform="translate(107.25 86) scale(4.5)">
+    <g fill="none" stroke="#F2F4F5" stroke-width="2.5" stroke-linejoin="miter" stroke-linecap="square">
+      <path d="M4 27V13L16 5L28 13V27Z"/>
+      <path d="M11 17.5L13.5 20L11 22.5"/>
+    </g>
+    <rect x="17" y="17.5" width="5" height="5" fill="#8AB4FF"/>
+  </g>
+
+  <text x="292" y="183" fill="#F2F4F5"
+        font-family="'Instrument Sans', system-ui, -apple-system, sans-serif"
+        font-size="72" font-weight="600" letter-spacing="-2.6">localcode</text>
+
+  <!-- Tagline. -->
+  <text x="112" y="334" fill="#F2F4F5"
+        font-family="'Instrument Sans', system-ui, -apple-system, sans-serif"
+        font-size="56" font-weight="600" letter-spacing="-1.2">Agentic coding. Local models.</text>
+  <text x="112" y="412" fill="#8AB4FF"
+        font-family="'Instrument Sans', system-ui, -apple-system, sans-serif"
+        font-size="68" font-weight="600" letter-spacing="-2.2">On your Mac.</text>
+
+  <text x="112" y="472" fill="#8C98A3"
+        font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="27">Local models on Apple Silicon. No API key. Local inference by default.</text>
+
+  <!-- Footer strip. -->
+  <rect x="112" y="510" width="1056" height="1" fill="#232A2D"/>
+  <text x="112" y="556" fill="#8C98A3"
+        font-family="'Commit Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+        font-size="25">Apache-2.0 · Apple Silicon · <tspan fill="#F2F4F5">pip install -U localcode</tspan></text>
+</svg>

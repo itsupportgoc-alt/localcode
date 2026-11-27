@@ -1,0 +1,261 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Cancel an in-progress run when a newer commit lands on the same ref, so a
+# superseded run can't linger and report a confusing red ✗.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Required CI cannot silently skip tests when runner capabilities are missing.
+  LOCALCODE_REQUIRE_INTEGRATION: "1"
+
+jobs:
+  # ── Required gate: the comprehensive suite must pass on every push ──
+  # Full non-model Python suite, including RAM/KV and failure recovery.
+  # No model downloads. Covers agent loop + tools,
+  # CLI, live TUI, vision, audio logic, the RAM-size matrix, and download
+  # orchestration. Linux-safe (TUI headless; voice/Metal mocked; the
+  # real-whisper / real-install / real-download tests are gated off here).
+  comprehensive:
+    name: comprehensive (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and test tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install pytest pytest-timeout ruff
+      - name: Lint (syntax / undefined-name errors only)
+        run: ruff check --select E9,F63,F7,F82 src tests
+      - name: Comprehensive tests
+        # --timeout turns any future hang into a diagnosable per-test failure
+        # instead of an opaque runner SIGTERM (exit 143). Linux tests are all
+        # fast (mocked/pure-Python); 120s is a generous ceiling.
+        run: pytest tests -v --timeout=120
+
+  # ── Same gate on macOS arm64 — users run Apple Silicon, so we test the
+  # real platform. Also exercises the REAL fresh-venv install (packaging)
+  # since that's cheap and catches Mac-specific packaging gaps. The
+  # real-whisper test stays gated (needs a 540 MB model download).
+  comprehensive-macos:
+    name: comprehensive (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple Silicon runners across macOS versions; oldest and newest
+        # supported Python. Both shipped binaries must exec on every row.
+        os: [macos-15, macos-26]
+        python-version: ["3.10", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and test tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install pytest pytest-timeout
+      - name: Comprehensive tests (+ real isolated install)
+        env:
+          LOCALCODE_RUN_INSTALL_TEST: "1"   # real pip-install-into-venv smoke
+        run: pytest tests -v --timeout=120
+
+  # ── The default interface's plugin + supervisor contract (bun tests) ──
+  ui-tests:
+    name: ui plugin + supervisor (bun)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.2   # the UI runtime (opencode v2) requires bun 1.4.2
+      - run: python -m pip install -e .
+      - name: bun tests
+        working-directory: tests/ui
+        env:
+          LOCALCODE_PY: python
+        run: bun test .
+
+  # ── Evals: the no-model parts (Checks drive the real UI against canned servers) ──
+  evals-checks:
+    name: evals checks (no model)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e . pytest pytest-timeout
+      - name: Task graders prove both ways (null run fails, oracle passes)
+        run: python evals/verify_oracles.py
+      - name: Checks (system prompt constant, tool schemas, budgets, no runtime errors)
+        env:
+          LOCALCODE_PY: python
+        run: python -m pytest evals/checks -q -p no:cacheprovider --timeout=600
+      - name: Inspect AI suite loads and covers every task (no model)
+        run: |
+          python -m pip install -e evals
+          python -m pytest tests/test_eval_suite.py -q -p no:cacheprovider
+          inspect list tasks evals/localcode_evals
+
+  # ── Terminal UI screen snapshots: the real UI in a pseudo-terminal against a
+  # mock model server (no model). Separate job so it never gates the others. ──
+  ui-e2e:
+    name: ui screen snapshots (macos arm64)
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -e .
+      - name: Journeys (text snapshots; PNGs are for humans only)
+        run: scripts/ui_e2e.sh --png
+      - name: Upload snapshot diffs and screen PNGs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-e2e-${{ github.run_id }}
+          path: |
+            tests/e2e/snapshot-diffs
+            tests/e2e/png
+          if-no-files-found: ignore
+
+  # ── Packaging must always build ──
+  packaging:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --upgrade pip build cython wheel setuptools
+      - run: python -m build
+      - name: Wheel carries both binaries and is tagged for macOS arm64
+        run: |
+          ls dist/
+          ls dist/*macosx_13_0_arm64.whl
+          python - <<'PY'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          for n in ("localcode/bin/llama-server", "localcode/bin/localcode-ui", "localcode/ui/plugin/localcode.ts", "localcode/ui/plugin/server.ts", "localcode/ui/plugin/tui.ts", "localcode/ui/plugin/rpc.ts", "localcode/ui/FORK_COMMIT"):
+              assert n in names, n
+          print("ok")
+          PY
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-wheel
+          path: dist/*.whl
+
+  install-upgrade:
+    name: install (${{ matrix.os }}, ${{ matrix.installer }}, ${{ matrix.previous }})
+    needs: packaging
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        installer: [pip, uv]
+        previous: [fresh, "0.4.9", "0.5.2"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate-wheel
+          path: dist
+      - run: python -m pip install uv
+      - name: Install candidate wheel outside checkout
+        env:
+          INSTALLER: ${{ matrix.installer }}
+          PREVIOUS: ${{ matrix.previous }}
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          args=()
+          if [ "$PREVIOUS" != fresh ]; then args+=(--from-version "$PREVIOUS"); fi
+          python scripts/verify_install.py --target dist/*.whl --expected "$version" --installer "$INSTALLER" "${args[@]}"
+
+  evals-field:
+    name: evals field (installed wheel drives the UI)
+    needs: packaging
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-wheel
+          path: dist
+      - name: Install the candidate wheel into a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/field"
+          "$RUNNER_TEMP/field/bin/python" -m pip install -q dist/*.whl pytest pytest-timeout
+      - name: Checks against the installed package, not the checkout
+        env:
+          LOCALCODE_CHECK_INSTALLED: "1"
+        run: |
+          LOCALCODE_PY="$RUNNER_TEMP/field/bin/python" "$RUNNER_TEMP/field/bin/python" -m pytest evals/checks -q -p no:cacheprovider --timeout=600
+
+  unsupported-intel:
+    name: Intel Mac rejection
+    needs: packaging
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate-wheel
+          path: dist
+      - name: Unsupported wheel and launcher report the incompatibility
+        run: |
+          python - <<'PY'
+          import glob, os, platform, subprocess, sys
+          assert platform.machine() == 'x86_64'
+          result = subprocess.run([sys.executable, '-m', 'pip', 'install', '--no-deps', glob.glob('dist/*.whl')[0]], capture_output=True, text=True)
+          assert result.returncode != 0
+          assert 'not a supported wheel' in result.stderr
+          result = subprocess.run([sys.executable, '-m', 'localcode'], env={**os.environ, 'PYTHONPATH': 'src'}, capture_output=True, text=True)
+          assert result.returncode == 1
+          assert 'Intel Macs are not supported' in result.stderr
+          PY

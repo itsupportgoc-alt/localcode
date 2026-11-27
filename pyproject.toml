@@ -1,0 +1,118 @@
+[build-system]
+requires = ["setuptools>=69", "wheel", "cython>=3.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "localcode"
+version = "0.5.43rc14"
+description = "High-performance AI coding on consumer hardware."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+  { name = "LocalCode contributors" }
+]
+keywords = ["ai", "cli", "coding-assistant", "gemma", "local-first", "tui"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development",
+  "Topic :: Software Development :: Code Generators",
+]
+dependencies = [
+  "certifi>=2024.0.0",
+  "hf_xet>=1.1.0",            # Rust download backend for huggingface_hub ≥1.x (replaced hf_transfer)
+  "httpx>=0.27.0",
+  "huggingface_hub>=1.0.0",   # used as the fast path for GGUF downloads
+  "rich>=13.7.1",
+  "tomli>=2.0.0;python_version<'3.11'",
+  # Voice, bundled on macOS only (the product platform) so /voice and the
+  # piper neural voice work out of the box. The markers keep these heavy
+  # native wheels off Linux/Windows installs and CI, where voice can't run
+  # anyway. The `voice` extra below still lets any platform force-install them.
+  "pywhispercpp>=1.2.0; sys_platform=='darwin'",  # whisper.cpp Metal STT
+  "sounddevice>=0.4.6;  sys_platform=='darwin'",  # mic capture + audio out
+  "numpy>=1.26.0;       sys_platform=='darwin'",
+  "piper-tts>=1.2.0;    sys_platform=='darwin'",  # natural neural TTS
+]
+
+[project.optional-dependencies]
+voice = [
+  "pywhispercpp>=1.2.0",      # whisper.cpp wheel w/ prebuilt Metal binary (STT)
+  "sounddevice>=0.4.6",       # microphone capture + Piper audio output
+  "numpy>=1.26.0",
+  "piper-tts>=1.2.0",         # natural neural TTS — default speaker
+]
+# What the pre-PR checks in CONTRIBUTING.md need.
+dev = [
+  "pytest",
+  "pytest-timeout",
+  "ruff",
+  "build",
+]
+
+
+[project.urls]
+Homepage = "https://github.com/mjwsolo/localcode"
+Documentation = "https://mjwsolo.github.io/localcode/"
+Repository = "https://github.com/mjwsolo/localcode"
+Issues = "https://github.com/mjwsolo/localcode/issues"
+
+[project.scripts]
+localcode = "localcode.entrypoint:main"
+lc = "localcode.entrypoint:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"localcode" = [
+    "bin/llama-server",
+    "bin/localcode-ui",
+    "bin/llama-server.exe",
+    "bin/localcode-ui.exe",
+    "bin/ggml-metal-*.bundle",
+    "ui/plugin/*.ts",
+    "ui/FORK_COMMIT",
+    "ui/UPSTREAM_COMMIT",
+    "ui/templates/*.jinja",
+    "skills/*.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Exclude the real-inference tier from the default run; opt in with
+# `pytest -m real_models` (a command-line -m overrides this). CI runs the
+# CI-safe glob `tests/test_comprehensive_*.py`, which doesn't include it.
+addopts = "-q -m 'not real_models'"
+# Put repo root + src on sys.path so `from localcode...` resolves under a
+# bare `pytest` invocation (CI), not just
+# `python -m pytest` (which adds CWD itself).
+pythonpath = [".", "src"]
+markers = [
+  "slow: heavyweight tests (real venv install, network) — opt-in, skipped by default",
+  "real_models: load a downloaded GGUF and run a real inference turn — opt-in (`-m real_models`), auto-skipped when the model file is absent (so CI skips).",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+# The gate CI enforces: syntax errors, broken comparisons, undefined names.
+# Pinned here so a bare `ruff check src tests` checks the same thing locally.
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]

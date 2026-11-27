@@ -1,0 +1,176 @@
+/*
+  Starlight theme mapping. Starlight ships a full set of `--sl-*` custom
+  properties; we re-point the ones that carry brand identity at the localcode
+  tokens and otherwise leave its layout alone.
+*/
+:root {
+  --sl-font: var(--lc-font-body);
+  --sl-font-mono: var(--lc-font-code);
+  --sl-nav-height: 3.75rem;
+}
+
+:root[data-theme='dark'] {
+  --sl-color-accent-low: #132a5c;
+  --sl-color-accent: #3763d8;
+  --sl-color-accent-high: var(--lc-accent-dark);
+  /* Starlight's scale runs white -> gray-1..7 -> black as "brightest text" to
+     "page ground". In dark mode that reads literally. */
+  --sl-color-white: var(--lc-bone);
+  --sl-color-text-invert: var(--lc-ink);
+  --sl-color-gray-1: #e2e7eb;
+  --sl-color-gray-2: #c2cad2;
+  --sl-color-gray-3: var(--lc-muted-light);
+  --sl-color-gray-4: #626d78;
+  --sl-color-gray-5: #232a2d;
+  --sl-color-gray-6: var(--lc-surface);
+  --sl-color-black: var(--lc-ink);
+  --sl-color-bg: var(--lc-ink);
+  --sl-color-bg-nav: var(--lc-ink);
+  --sl-color-bg-sidebar: var(--lc-ink);
+  --sl-color-bg-inline-code: #1e252b;
+  --sl-color-hairline-light: #232a2d;
+  --sl-color-text-accent: var(--lc-accent-dark);
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dbe4fd;
+  --sl-color-accent: var(--lc-accent-light);
+  --sl-color-accent-high: #15308c;
+  /* In LIGHT mode Starlight INVERTS the scale: --sl-color-white is the
+     strongest *foreground* (headings, site title) and --sl-color-black is the
+     page ground. Mapping white -> #fff here put white headings on bone. */
+  --sl-color-white: var(--lc-ink);
+  --sl-color-text-invert: var(--lc-bone);
+  --sl-color-gray-1: #171c21;
+  --sl-color-gray-2: #333d47;
+  --sl-color-gray-3: var(--lc-muted-dark);
+  --sl-color-gray-4: #7d8894;
+  --sl-color-gray-5: #cdd3da;
+  --sl-color-gray-6: #e4e9ee;
+  --sl-color-gray-7: #eef1f4;
+  --sl-color-black: var(--lc-bone);
+  --sl-color-bg: var(--lc-bone);
+  --sl-color-bg-nav: var(--lc-bone);
+  --sl-color-bg-sidebar: var(--lc-bone);
+  --sl-color-bg-inline-code: #e2e8ee;
+  --sl-color-hairline-light: #cdd3da;
+  --sl-color-text-accent: var(--lc-accent-light);
+}
+
+/* Display face for headings — geometric, lowercase-friendly. */
+.sl-markdown-content :is(h1, h2, h3),
+.content-panel h1 {
+  font-family: var(--lc-font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Section rule above each h2. Drawn as a block ::before rather than a
+   border-top: Starlight wraps heading content in an inline anchor, and a
+   border on the h2 itself painted a second line straight through wrapped
+   heading text at narrow widths. */
+.sl-markdown-content h2::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin-bottom: 1.25rem;
+  background: var(--sl-color-hairline-light);
+}
+
+/* Callout used on preview-stub pages. */
+.lc-stub {
+  border: 1px solid var(--sl-color-hairline-light);
+  border-left: 3px solid var(--sl-color-text-accent);
+  border-radius: var(--lc-radius);
+  padding: 0.85rem 1rem;
+  font-size: 0.9rem;
+  color: var(--sl-color-gray-3);
+}
+
+/* ── Demo recordings ─────────────────────────────────────────────
+   The terminal captures are 898px wide natively. Never upscale them:
+   stretched terminal type is the fastest way to make a real capture
+   look fake. */
+.sl-markdown-content img[src*='/demo/'] {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+  border: 1px solid var(--lc-line, #2a2f34);
+  border-radius: var(--lc-radius, 6px);
+}
+
+/* ── Header parity with the landing page ───────────────────────────
+   Starlight renders its own social-icons block before the ThemeSelect
+   slot, at 16px and with no divider. The override in ThemeSelect.astro
+   draws the GitHub glyph itself, in the landing page's order and size,
+   so hide the built-in one rather than have two. */
+
+
+/* Starlight sets --sl-icon-size on header icons and pads the right group on a
+   different scale to the landing nav. Pin both so the two headers measure the
+   same. */
+.right-group .lc-docs-tools svg {
+  --sl-icon-size: 1em;
+}
+
+/* ── Shared nav inside Starlight's shell ──────────────────────────
+   The Header override renders <header class="lc-nav"> INSIDE Starlight's own
+   <header class="header">, which carries its own height, padding, border and
+   background. Left alone, the docs get two stacked chromes and a nav that
+   ignores the landing page's max-width. Neutralise the outer one and let ours
+   be the header. */
+.page > .header {
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  inset-inline: 0 !important;
+}
+.page > .header > .lc-nav {
+  width: 100%;
+}
+/* Starlight offsets the sidebar and content by --sl-nav-height; match it to
+   the shared nav's real height so nothing sits under the bar. */
+:root {
+  --sl-nav-height: 60px;
+}
+
+/* ── Docs shell width ────────────────────────────────────────────────────
+   Starlight's sidebar and TOC are position:fixed to the VIEWPORT, so capping
+   .page only moved the content column and left the sidebar pinned at x=0 —
+   which is what made the docs look misaligned against the inset nav.
+   Instead: let the shell run full width (the normal docs layout) and let the
+   nav run to the same edges on docs pages only, so the lockup sits above the
+   sidebar and the tools sit above the TOC. Prose stays at a readable measure. */
+:root {
+  --sl-content-width: 42rem;
+}
+
+
+
+.main-frame .content-panel .sl-container {
+  margin-inline: auto;
+}
+
+/* ── Align the docs shell to the nav column ───────────────────────────────
+   Starlight's sidebar and TOC are fixed to the viewport, so they ignore any
+   wrapper max-width. Pin them to the same gutter the nav uses instead, so the
+   sidebar's left edge and the TOC's right edge line up with the nav. */
+@media (min-width: 72rem) {
+  :root {
+    --lc-gutter: max(1.5rem, calc((100vw - var(--lc-maxw, 1120px)) / 2));
+    --sl-sidebar-width: 15rem;
+    --sl-content-width: 38rem;
+    --sl-sidebar-pad-x: 0rem;
+  }
+
+  .sidebar-pane {
+    inset-inline-start: calc(var(--lc-gutter) + 24px);
+  }
+
+  .main-frame {
+    padding-inline-start: calc(var(--lc-gutter) + 24px + var(--sl-sidebar-width));
+    padding-inline-end: calc(var(--lc-gutter) + 24px);
+  }
+}
