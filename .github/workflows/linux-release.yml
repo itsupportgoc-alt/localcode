@@ -32,14 +32,39 @@ jobs:
     # Ubuntu 22.04+ and anything newer. A 24.04 runner would raise that floor.
     runs-on: ubuntu-22.04
     timeout-minutes: 90
+    env:
+      # ccache lives outside the workspace so the wheel build never sees it.
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_MAXSIZE: 1G
+      CCACHE_COMPRESS: "true"
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache ccache (llama.cpp objects)
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          # A new key per commit, so every run saves its objects; the restore
+          # prefix means a run still starts from the most recent cache.
+          key: ccache-${{ runner.os }}-cpu-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-cpu-
+
+      - name: Cache bun packages
+        uses: actions/cache@v4
+        with:
+          # The fork is cloned at build time, so its lockfile is not in this
+          # repository; the pinned fork commit identifies the dependency set.
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('src/localcode/ui/FORK_COMMIT') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake git curl python3 python3-venv python3-pip
+            build-essential ccache cmake git curl python3 python3-venv python3-pip
 
       - name: Install bun
         uses: oven-sh/setup-bun@v2
@@ -55,8 +80,10 @@ jobs:
         run: |
           python3 --version
           cmake --version | head -1
+          ccache --version | head -1
           bun --version
           ldd --version | head -1
+          du -sh "$CCACHE_DIR" ~/.bun/install/cache 2>/dev/null || true
 
       - name: Build wheel, llama-server and localcode-ui
         env:
@@ -66,6 +93,12 @@ jobs:
         run: |
           chmod +x scripts/install_linux.sh scripts/linux/build_llama_server.sh scripts/build_ui_binary.sh
           scripts/install_linux.sh --artifacts-only
+
+      - name: Report cache effectiveness
+        if: always()
+        run: |
+          ccache --show-stats || true
+          du -sh "$CCACHE_DIR" ~/.bun/install/cache 2>/dev/null || true
 
       - name: Package the artefacts
         run: |
