@@ -80,15 +80,30 @@ export OPENCODE_VERSION="$(echo "$PYVER" | sed -E 's/(a|b|rc)[0-9]+$//')"
 # opencode v2: the CLI (and the UI it embeds) builds from packages/cli; the browser app is not bundled.
 ( cd "$WORK/opencode/packages/cli" && bun run script/build.ts --single --skip-install --skip-web-ui >/dev/null )
 OUT="$(ls "$WORK"/opencode/packages/cli/dist/*/bin/localcode | head -1)"
-file "$OUT" | grep -q 'arm64' || { echo "unexpected architecture: $(file "$OUT")"; exit 1; }
+# Per platform: Mach-O arm64 on macOS, ELF for this machine's architecture on Linux.
+if [ "$(uname -s)" = "Darwin" ]; then
+  EXPECT_ARCH='arm64'
+else
+  case "$(uname -m)" in
+    x86_64|amd64) EXPECT_ARCH='x86-64' ;;
+    aarch64|arm64) EXPECT_ARCH='ARM aarch64' ;;
+    *) EXPECT_ARCH="$(uname -m)" ;;
+  esac
+fi
+file "$OUT" | grep -q "$EXPECT_ARCH" || { echo "unexpected architecture: $(file "$OUT")"; exit 1; }
 # The binary is committed to this repository, whose host rejects files of 100 MiB or more.
 SIZE="$(stat -f %z "$OUT" 2>/dev/null || stat -c %s "$OUT")"
 [ "$SIZE" -lt 104857600 ] || { echo "UI binary is $SIZE bytes; it must stay under 100 MiB"; exit 1; }
 python3 "$ROOT/scripts/check_ui_paths.py" "$OUT"
-SHA="$(shasum -a 256 "$OUT" | cut -d' ' -f1)"
+# shasum is a Perl script that some minimal Linux images omit; sha256sum is coreutils.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+SHA="$(sha256_of "$OUT")"
 echo "built $OUT"; echo "sha256 $SHA (fork $COMMIT)"
 if [ "${1:-}" = "--check" ]; then
-  HAVE="$(shasum -a 256 "$ROOT/src/localcode/bin/localcode-ui" | cut -d' ' -f1)"
+  HAVE="$(sha256_of "$ROOT/src/localcode/bin/localcode-ui")"
   [ "$SHA" = "$HAVE" ] && echo "bundled binary matches" || { echo "bundled binary sha256 $HAVE differs"; exit 1; }
   exit 0
 fi
