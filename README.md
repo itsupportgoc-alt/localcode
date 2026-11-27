@@ -19,14 +19,33 @@
 
 ## Install
 
+Grab the asset for your platform from the [latest release](https://github.com/itsupportgoc-alt/localcode/releases/latest).
+
+| Platform | Release asset | Status |
+| --- | --- | --- |
+| Linux x86_64, glibc 2.35+ | `localcode-0.5.43rc14-py3-none-linux_x86_64.whl` | attached |
+| macOS 13+ on Apple silicon | — | build from source |
+| Windows 10/11, 64-bit | — | build from source |
+
+**Linux**
+
 ```bash
-uv pip install localcode
+curl -fsSL -o /tmp/localcode.whl https://github.com/itsupportgoc-alt/localcode/releases/download/v0.5.43rc14/localcode-0.5.43rc14-py3-none-linux_x86_64.whl && python3 -m pip install --user /tmp/localcode.whl
 ```
 
-Upgrade with `uv pip install -U localcode`.
+**macOS** (Apple silicon, macOS 13+; needs `bun` 1.4.2+ for the UI binary)
 
-On Linux install from a release artifact or build from source — see
-[LINUX.md](LINUX.md). On Windows see [WINDOWS_PORT_PROGRESS.md](WINDOWS_PORT_PROGRESS.md).
+```bash
+git clone https://github.com/itsupportgoc-alt/localcode.git && cd localcode && scripts/build_ui_binary.sh && python3 -m pip install --user .
+```
+
+**Windows** (64-bit; needs a 64-bit Python 3.10+)
+
+```powershell
+git clone https://github.com/itsupportgoc-alt/localcode.git; cd localcode; py -m pip wheel --no-deps -w dist .; py -m pip install --user (Get-ChildItem dist\localcode-*.whl).FullName
+```
+
+macOS and Windows wheels are not attached to the release yet: both need the platform binaries built first (`scripts/windows/build_llama_server.ps1`, `scripts/build_ui_binary.sh`), which is what [WINDOWS_PORT_PROGRESS.md](WINDOWS_PORT_PROGRESS.md) and [LINUX.md](LINUX.md) describe. Upgrade an existing install with `pip install --force-reinstall` and the same URL.
 
 ## Run
 
