@@ -276,7 +276,10 @@ def test_one_shipped_binary():
                    and not re.fullmatch(r"ggml-metal-[0-9a-f]{16}\.bundle", p.name))
     # llama-server (inference) and localcode-ui (the default interface); no diffusion runner.
     # The ggml-metal bundles are the server's precompiled GPU kernels, not programs.
-    assert names == ["llama-server", "localcode-ui"], f"unexpected shipped binaries: {names}"
+    # The Windows port builds the .exe binaries instead of committing them, and a
+    # clean checkout carries only bin/README.md, so this is an allowlist, not equality.
+    allowed = {"llama-server", "localcode-ui", "llama-server.exe", "localcode-ui.exe", "README.md"}
+    assert set(names) <= allowed, f"unexpected shipped binaries: {names}"
     for text in ((ROOT / "MANIFEST.in").read_text(), (ROOT / "pyproject.toml").read_text()):
         assert "llama-diffusion" not in text
 

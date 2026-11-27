@@ -490,15 +490,24 @@ def bench_via_session(control_port: int, token: str, runs: int, sizes: tuple[int
 
 
 def _terminate(proc) -> None:
+    # ``killpg``/``getpgid`` and ``SIGKILL`` are POSIX-only; Windows has no
+    # process groups, so terminate the child directly instead of crashing.
+    killpg = os.name != "nt"
     try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-    except (ProcessLookupError, PermissionError, OSError):
+        if killpg:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        else:
+            proc.terminate()
+    except (ProcessLookupError, PermissionError, OSError, AttributeError):
         proc.terminate()
     try:
         proc.wait(timeout=30)
     except Exception:  # noqa: BLE001
         try:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            if killpg:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            else:
+                proc.kill()
         except Exception:  # noqa: BLE001, S110
             pass
 
@@ -860,6 +869,11 @@ def _bench_session(args, session, say, input_fn) -> int:
             print(render_saved_compare([report]))
         if args.json:
             Path(args.json).expanduser().write_text(json.dumps(data, indent=2))
+    try:
+        shown = "~/" + str(saved.relative_to(Path.home()))
+    except ValueError:
+        shown = saved.name
+    print(f"\nSaved: {shown}", file=sys.stderr)
     return 0 if report.status == "ok" else 1
 
 

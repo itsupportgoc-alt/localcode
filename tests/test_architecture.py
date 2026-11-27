@@ -391,6 +391,9 @@ PRINT_ALLOWLIST = {
     # CLI entry point (`localcode decide`): JSON results on stdout and errors
     # on stderr. Its inference helpers do not print into the TUI.
     "decision.py",
+    # CLI entry point (`localcode audit`): streams the scope summary, the plan
+    # and the findings to the terminal. Not invoked from the agent loop.
+    "cli.py",
 }
 
 

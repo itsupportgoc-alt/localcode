@@ -96,7 +96,10 @@ def test_truncated_range_never_becomes_final_file(source,tmp_path):
 
 def test_sidecar_symlink_is_rejected(source,tmp_path):
     url,_,_=source;dest=tmp_path/'m';victim=tmp_path/'victim';victim.write_text('keep')
-    dest.with_name('m.part').symlink_to(victim)
+    try:
+        dest.with_name('m.part').symlink_to(victim)
+    except OSError:
+        pytest.skip('this host does not permit creating symlinks')
     with pytest.raises(OSError,match='symlink'):download(url,dest)
     assert victim.read_text()=='keep'
 
@@ -108,11 +111,15 @@ def test_range_ignored_mid_download_falls_back_safely(source,tmp_path):
 
 
 def test_concurrent_writer_is_rejected(source,tmp_path):
-    import fcntl
+    import os
+    from localcode.transfer import _lock, _NOFOLLOW
     url,_,_=source;dest=tmp_path/'m'
-    with dest.with_name('m.download.lock').open('w') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    fd=os.open(dest.with_name('m.download.lock'),os.O_CREAT|os.O_RDWR|_NOFOLLOW,0o600)
+    try:
+        _lock(fd)
         with pytest.raises(OSError,match='already in progress'):download(url,dest)
+    finally:
+        os.close(fd)
 
 
 def test_resume_after_process_is_killed(source,tmp_path):

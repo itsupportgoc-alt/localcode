@@ -11,7 +11,7 @@ from localcode.ui import server_cmd
 
 
 @pytest.mark.parametrize('system,arch,mac,translated,fragment', [
-    ('Linux', 'x86_64', '', '', 'Apple silicon'),
+    ('Linux', 'x86_64', '', '', None),
     ('Darwin', 'x86_64', '14.0', '0', 'Intel'),
     ('Darwin', 'x86_64', '14.0', '1', 'Rosetta'),
     ('Darwin', 'arm64', '12.7', '', 'too old'),

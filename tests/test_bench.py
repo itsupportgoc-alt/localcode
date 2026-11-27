@@ -144,8 +144,9 @@ def test_full_run_json_and_skip_large(monkeypatch, tmp_path, fake_server, capsys
         def terminate(self):
             pass
     monkeypatch.setattr(bench.subprocess, "Popen", lambda *a, **k: P())
-    monkeypatch.setattr(bench.os, "killpg", lambda *a: None)
-    monkeypatch.setattr(bench.os, "getpgid", lambda p: p)
+    # killpg/getpgid are POSIX-only; the Windows teardown uses proc.terminate().
+    monkeypatch.setattr(bench.os, "killpg", lambda *a: None, raising=False)
+    monkeypatch.setattr(bench.os, "getpgid", lambda p: p, raising=False)
     monkeypatch.setattr(bench.MemorySampler, "sample", lambda self: 2048.0)
 
     out_path = tmp_path / "out.json"

@@ -17,6 +17,30 @@ CHUNK_BYTES = 8 * 1024 * 1024
 # of verified progress is re-fetched after a crash; a clean stop writes it at once.
 CHECKPOINT_SECONDS = 5.0
 
+# ``fcntl`` and ``os.O_NOFOLLOW`` are POSIX-only. Windows uses ``msvcrt`` for
+# the same non-blocking exclusive lock; the explicit sidecar symlink check in
+# ``download`` covers what ``O_NOFOLLOW`` would have refused there.
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+
+def _lock(fd: int) -> None:
+    """Take a non-blocking exclusive lock on ``fd`` or raise OSError."""
+    if os.name == "nt":
+        import msvcrt
+        if os.fstat(fd).st_size == 0:
+            os.write(fd, b"\0")
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise OSError('A download of this file is already in progress') from None
+    else:
+        import fcntl
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise OSError('A download of this file is already in progress') from None
+
 
 class RangeUnsupported(OSError):
     pass
@@ -24,7 +48,6 @@ class RangeUnsupported(OSError):
 
 def download(url: str, dest: Path, *, workers=16, progress=None, cancel=None):
     from .bootstrap import DownloadCancelled
-    import fcntl
     import certifi
     ctx = ssl.create_default_context(cafile=certifi.where())
     dest = Path(dest)
@@ -36,12 +59,9 @@ def download(url: str, dest: Path, *, workers=16, progress=None, cancel=None):
     for p in (part, state, state.with_suffix('.tmp'), lockpath):
         if p.is_symlink():
             raise OSError('Download sidecar must not be a symlink')
-    lockfd = os.open(lockpath, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    lockfd = os.open(lockpath, os.O_CREAT | os.O_RDWR | _NOFOLLOW, 0o600)
     try:
-        try:
-            fcntl.flock(lockfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise OSError('A download of this file is already in progress') from None
+        _lock(lockfd)
         def cancelled():
             if cancel is not None and cancel.is_set():
                 raise DownloadCancelled()
@@ -76,7 +96,7 @@ def download(url: str, dest: Path, *, workers=16, progress=None, cancel=None):
                 done = {}
         def checkpoint():
             temp = state.with_suffix('.tmp')
-            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _NOFOLLOW, 0o600)
             with os.fdopen(fd, 'w') as f:
                 json.dump({'identity': identity, 'done': done}, f)
                 f.flush()
@@ -89,7 +109,7 @@ def download(url: str, dest: Path, *, workers=16, progress=None, cancel=None):
                 if response.status != 200:
                     raise OSError('Expected a full HTTP response')
                 expected = int(response.headers.get('Content-Length') or 0)
-                fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+                fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _NOFOLLOW, 0o600)
                 count = 0
                 with os.fdopen(fd, 'wb') as f:
                     while True:
@@ -110,7 +130,7 @@ def download(url: str, dest: Path, *, workers=16, progress=None, cancel=None):
         if not ranged or size <= 0:
             sequential()
             return
-        fd = os.open(part, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fd = os.open(part, os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600)
         with os.fdopen(fd, 'r+b') as f:
             if not done:
                 f.truncate(0)
@@ -139,7 +159,7 @@ def download(url: str, dest: Path, *, workers=16, progress=None, cancel=None):
                         raise RangeUnsupported('Remote file changed during download')
                     digest = hashlib.sha256()
                     count = 0
-                    fd = os.open(part, os.O_RDWR | os.O_NOFOLLOW)
+                    fd = os.open(part, os.O_RDWR | _NOFOLLOW)
                     with os.fdopen(fd, 'r+b') as f:
                         f.seek(start)
                         while count < end-start+1:

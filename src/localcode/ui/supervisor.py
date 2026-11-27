@@ -1455,9 +1455,11 @@ class Supervisor:
         return {"ok": True}
 
     def models_dir_info(self) -> dict:
+        # ``os.statvfs`` is POSIX-only; ``shutil.disk_usage`` is the portable
+        # equivalent (GetDiskFreeSpaceEx on Windows).
         try:
-            st = os.statvfs(self.models_dir if self.models_dir.exists() else self.models_dir.parent)
-            free = round(st.f_bavail * st.f_frsize / 1e9, 1)
+            path = self.models_dir if self.models_dir.exists() else self.models_dir.parent
+            free = round(shutil.disk_usage(path).free / 1e9, 1)
         except OSError:
             free = None
         return {"path": str(self.models_dir), "free_gb": free}

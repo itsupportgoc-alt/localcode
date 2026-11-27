@@ -203,7 +203,12 @@ def store(alias: str, tokens: list[int], model_path: Path | None = None) -> None
             "prefix_revision": "lean-v1", "context": os.environ.get("LOCALCODE_CONTEXT", "minimal")}
     if model_path is not None:
         data["model"] = model_identity(model_path)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    # ``O_NOFOLLOW`` does not exist on Windows; refuse a planted symlink there
+    # explicitly rather than following it when rewriting the capture.
+    no_follow = getattr(os, "O_NOFOLLOW", 0)
+    if not no_follow and tmp.is_symlink():
+        raise OSError("warmup capture must not be a symlink")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | no_follow, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(data, f)
     os.replace(tmp, path)
@@ -265,8 +270,13 @@ class Replay:
         sock = getattr(self.conn, "sock", None)
         try:
             if sock is not None:
-                sock.shutdown(socket.SHUT_RDWR)
-        except OSError:
+                if os.name == "nt":
+                    # On Windows shutdown() does not wake a recv blocked in
+                    # another thread; closing the underlying socket does.
+                    sock._real_close()
+                else:
+                    sock.shutdown(socket.SHUT_RDWR)
+        except (OSError, AttributeError):
             pass
         try:
             self.conn.close()
