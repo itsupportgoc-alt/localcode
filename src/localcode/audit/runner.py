@@ -112,11 +112,17 @@ class Runner:
         result.artifact = self._save(result)
         return self._remember(result)
 
-    def skip(self, tool: Tool, target: str, reason: str) -> RunResult:
-        """Record a deliberately unrun command (for example a host-only tool on a range)."""
+    def skip(self, tool: Tool, target: str, reason: str,
+             argv: tuple[str, ...] | None = None) -> RunResult:
+        """Record a deliberately unrun command (a host-only tool on a range, say).
+
+        ``argv`` defaults to the command the tool would have run; pass ``()`` when
+        the target is not something the tool could run against at all.
+        """
+        host = host_of(target)
         result = RunResult(
-            tool=tool.key, category=tool.category, target=host_of(target),
-            argv=tuple(tool.build(host_of(target))), status="skipped",
+            tool=tool.key, category=tool.category, target=host,
+            argv=tuple(tool.build(host)) if argv is None else argv, status="skipped",
             detail=reason, technique=tool.technique,
         )
         return self._remember(result)

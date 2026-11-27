@@ -48,6 +48,26 @@ class ScopeError(ValueError):
     """The scope is missing, incomplete, or the request falls outside it."""
 
 
+#: Entry types, resolved once when the scope is parsed.
+KIND_HOST = "host"          # one concrete host or URL: every tool applies
+KIND_RANGE = "range"        # a CIDR: only tools that accept a range apply
+KIND_WILDCARD = "wildcard"  # a *.example.test pattern: not a target on its own
+
+
+@dataclass(frozen=True)
+class ScopeTarget:
+    """One entry from the scope's target list, with its type already decided.
+
+    Callers must branch on :attr:`kind` rather than inspect the string: a bare
+    IP such as ``10.0.0.1`` is a host, while ``10.0.0.0/24`` is a range, and a
+    slash-only test would misclassify both directions.
+    """
+
+    entry: str  # as written in the scope file
+    host: str   # host form: URLs and ports stripped, a CIDR left as written
+    kind: str   # KIND_HOST | KIND_RANGE | KIND_WILDCARD
+
+
 @dataclass(frozen=True)
 class Scope:
     """A parsed, validated engagement scope."""
@@ -61,6 +81,29 @@ class Scope:
     window: tuple[datetime, datetime] | None = None
     report_to: str = ""
     authorization_reference: str = ""
+    #: Filled from ``targets`` when omitted, so a Scope built by hand still types
+    #: its entries the same way a parsed one does.
+    target_entries: tuple[ScopeTarget, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.target_entries:
+            object.__setattr__(
+                self, "target_entries",
+                tuple(ScopeTarget(entry, host_of(entry), entry_kind(entry))
+                      for entry in self.targets),
+            )
+
+    def resolved_targets(self) -> tuple[ScopeTarget, ...]:
+        """Every declared target, validated, deduplicated, with its type attached."""
+        checked: list[ScopeTarget] = []
+        seen: set[str] = set()
+        for target in self.target_entries:
+            host = self.require_target(target.entry)
+            if host in seen:
+                continue
+            seen.add(host)
+            checked.append(ScopeTarget(target.entry, host, target.kind))
+        return tuple(checked)
 
     # -- authorization -----------------------------------------------------
     def assert_authorized(self) -> None:
@@ -148,6 +191,27 @@ def _stamp(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")
 
 
+def entry_kind(entry: str) -> str:
+    """Classify one scope entry as a host, a CIDR range or a wildcard pattern.
+
+    A bare IP address is a host (``ip_network`` would happily read it as /32);
+    only an entry that carries a prefix length and parses as a network is a
+    range.
+    """
+    text = _plain(entry)
+    if not text:
+        return KIND_HOST
+    if text.startswith("*."):
+        return KIND_WILDCARD
+    if "/" in text:
+        try:
+            ipaddress.ip_network(text, strict=False)
+        except ValueError:
+            return KIND_HOST
+        return KIND_RANGE
+    return KIND_HOST
+
+
 def _plain(entry: str) -> str:
     """An entry without the quoting a person may have copied into the file."""
     return entry.strip().strip("`\"'").lower()
@@ -191,6 +255,11 @@ def _entry_matches(entry: str, host: str) -> bool:
         except ValueError:
             return False
     return host_of(candidate) == host
+
+
+def _typed_targets(targets: tuple[str, ...]) -> tuple[ScopeTarget, ...]:
+    """Type every target once, at parse time."""
+    return tuple(ScopeTarget(entry, host_of(entry), entry_kind(entry)) for entry in targets)
 
 
 def _parse_moment(text: str) -> datetime:
@@ -262,6 +331,7 @@ def parse_scope(text: str, source: Path | str = "SCOPE.md") -> Scope:
         window=_parse_window(str(fields.get("window") or "")),
         report_to=str(fields.get("report_to") or "").strip(),
         authorization_reference=str(fields.get("authorization_reference") or "").strip(),
+        target_entries=_typed_targets(targets),
     )
     scope.assert_authorized()
     return scope

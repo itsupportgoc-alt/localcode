@@ -14,8 +14,12 @@ import pytest
 from localcode.audit import cli, report, tools
 from localcode.audit.runner import Runner, ensure_in_scope
 from localcode.audit.scope import (
+    KIND_HOST,
+    KIND_RANGE,
+    KIND_WILDCARD,
     Scope,
     ScopeError,
+    entry_kind,
     host_of,
     load_scope,
     parse_scope,
@@ -123,6 +127,35 @@ def test_host_of_handles_urls_ports_and_ipv6() -> None:
     assert host_of("example.com:22") == "example.com"
     assert host_of("[::1]:443") == "::1"
     assert host_of("10.0.0.0/24") == "10.0.0.0/24"
+
+
+# ── entry types ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("entry, kind", [
+    ("10.0.0.1", KIND_HOST),            # a bare IP is one host, not a /32 range
+    ("10.0.0.0/24", KIND_RANGE),
+    ("10.0.0.1/32", KIND_RANGE),        # an explicit prefix is a range entry
+    ("staging.example.internal", KIND_HOST),
+    ("https://staging.example.internal:8443/login", KIND_HOST),
+    ("*.lab.example.internal", KIND_WILDCARD),
+    ("not-a-cidr/thing", KIND_HOST),
+])
+def test_entry_kind(entry: str, kind: str) -> None:
+    assert entry_kind(entry) == kind
+
+
+def test_scope_types_its_targets_at_parse_time() -> None:
+    kinds = {target.host: target.kind for target in scope().target_entries}
+    assert kinds["10.0.0.0/24"] == KIND_RANGE
+    assert kinds["staging.example.internal"] == KIND_HOST
+    assert kinds["*.lab.example.internal"] == KIND_WILDCARD
+
+
+def test_hand_built_scope_types_its_targets_too() -> None:
+    built = Scope(source=Path("SCOPE.md"), authorized_by="Someone",
+                  targets=("192.0.2.10", "192.0.2.0/28"))
+    kinds = {target.host: target.kind for target in built.target_entries}
+    assert kinds == {"192.0.2.10": KIND_HOST, "192.0.2.0/28": KIND_RANGE}
 
 
 def test_duplicate_targets_are_collapsed() -> None:
@@ -289,6 +322,78 @@ def test_cli_dry_run_plans_nothing(tmp_path: Path, capsys, monkeypatch) -> None:
     assert "plan" in output
     assert "dns-a" in output
     assert "staging.example.internal" in output
+
+
+def single_target_scope(target: str) -> str:
+    """A minimal valid scope with exactly one target entry."""
+    return (
+        "Authorized by: Test Owner\n"
+        "Window: 2020-01-01 00:00 → 2030-01-01 00:00\n"
+        f"Targets:\n  - {target}\n"
+    )
+
+
+HOST_ONLY_TOOLS = ("dns-a", "tls-handshake", "tls-legacy", "web-headers", "nuclei")
+RANGE_TOOLS = ("nmap-surface", "nmap-vuln")
+
+
+def plan_rows(tmp_path: Path, scope_text: str) -> dict[str, list[tuple[str, str]]]:
+    """Run a dry-run audit and read the plan back out of audit.log."""
+    path = tmp_path / "SCOPE.md"
+    path.write_text(scope_text, encoding="utf-8")
+    out = tmp_path / "audit"
+    assert cli.main(["--scope", str(path), "--out", str(out), "--dry-run", "--yes"]) == 0
+    rows: dict[str, list[tuple[str, str]]] = {}
+    for line in (out / "raw" / "audit.log").read_text(encoding="utf-8").splitlines():
+        fields = line.split("\t")
+        if len(fields) < 4:
+            continue
+        status, tool, target = fields[1], fields[2], fields[3]
+        if tool in {"auth-log", "journal-ssh"}:
+            continue  # local evidence, not a target entry
+        rows.setdefault(tool, []).append((status, target))
+    return rows
+
+
+def test_plain_hostname_gets_every_tool_category(tmp_path: Path) -> None:
+    rows = plan_rows(tmp_path, single_target_scope("staging.example.internal"))
+    for tool in RANGE_TOOLS + HOST_ONLY_TOOLS:
+        assert tool in rows, f"{tool} was not planned for a hostname"
+        assert {status for status, _ in rows[tool]} == {"planned"}, (tool, rows[tool])
+        assert {target for _, target in rows[tool]} == {"staging.example.internal"}
+
+
+def test_cidr_only_gets_the_range_capable_tools(tmp_path: Path) -> None:
+    rows = plan_rows(tmp_path, single_target_scope("10.0.0.0/24"))
+    for tool in RANGE_TOOLS:
+        assert {status for status, _ in rows[tool]} == {"planned"}, (tool, rows[tool])
+    for tool in HOST_ONLY_TOOLS:
+        assert {status for status, _ in rows[tool]} == {"skipped"}, (tool, rows[tool])
+
+
+def test_a_bare_ip_is_a_host_not_a_range(tmp_path: Path) -> None:
+    """The regression this guards: an address with no prefix is not a range."""
+    rows = plan_rows(tmp_path, single_target_scope("203.0.113.9"))
+    for tool in RANGE_TOOLS + HOST_ONLY_TOOLS:
+        assert {status for status, _ in rows[tool]} == {"planned"}, (tool, rows[tool])
+    assert {target for _, target in rows["tls-handshake"]} == {"203.0.113.9"}
+
+
+def test_wildcard_pattern_is_skipped_for_every_tool(tmp_path: Path) -> None:
+    rows = plan_rows(tmp_path, single_target_scope("*.lab.example.internal"))
+    for tool, entries in rows.items():
+        assert {status for status, _ in entries} == {"skipped"}, (tool, entries)
+
+
+def test_cli_explains_skipped_targets(tmp_path: Path, capsys) -> None:
+    path = tmp_path / "SCOPE.md"
+    path.write_text(single_target_scope("10.0.0.0/24"), encoding="utf-8")
+    out = tmp_path / "audit"
+    assert cli.main(["--scope", str(path), "--out", str(out), "--yes",
+                     "--category", "dns"]) == 0
+    printed = capsys.readouterr().out
+    assert "skipped dns-a" in printed
+    assert "CIDR range" in printed
 
 
 def test_cli_declining_confirmation_runs_nothing(tmp_path: Path, monkeypatch, capsys) -> None:

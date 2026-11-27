@@ -18,8 +18,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import report, tools
-from .runner import Runner, ensure_in_scope
-from .scope import ScopeError, load_scope
+from .runner import Runner
+from .scope import KIND_RANGE, KIND_WILDCARD, ScopeError, load_scope
 
 #: Typed by a person before anything runs, so an audit cannot start by accident.
 CONFIRMATION = "AUTHORIZED"
@@ -102,7 +102,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        targets = ensure_in_scope(scope, list(scope.targets))
+        # Typed at parse time: a bare IP is a host, only a CIDR is a range, and a
+        # wildcard pattern is not something a tool can be pointed at.
+        targets = scope.resolved_targets()
         selected = tools.select(args.category)
     except ScopeError as exc:
         print(f"localcode audit: {exc}", file=sys.stderr)
@@ -120,15 +122,20 @@ def main(argv: list[str] | None = None) -> int:
             runner.run_local(source)
 
     for target in targets:
-        is_range = "/" in target
         for tool in selected:
             if tool.local:
                 continue
-            if is_range and not tool.accepts_range:
-                runner.skip(tool, target,
-                            "range target: only the port and vulnerability scans apply")
+            if target.kind == KIND_RANGE and not tool.accepts_range:
+                runner.skip(tool, target.host,
+                            "target is a CIDR range: only the port and vulnerability scans apply")
                 continue
-            runner.run(tool, target)
+            if target.kind == KIND_WILDCARD:
+                runner.skip(tool, target.host,
+                            "target is a wildcard pattern, not a host: name a concrete host "
+                            "or CIDR in the scope",
+                            argv=())
+                continue
+            runner.run(tool, target.host)
 
     results = runner.results
 
@@ -167,9 +174,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"ran {sum(1 for result in results if result.ran)} commands across {len(targets)} target(s)")
     print(f"findings: {counts['high']} high, {counts['medium']} medium, "
           f"{counts['low']} low, {counts['info']} info")
-    skipped = [result for result in results if result.status == "missing"]
-    for result in skipped:
-        print(f"skipped {result.tool} ({result.target}): {result.detail}")
+    for result in results:
+        if result.status in {"missing", "skipped"}:
+            print(f"{result.status} {result.tool} ({result.target}): {result.detail}")
     print(f"report: {report_path}")
     print(f"raw evidence: {runner.raw_dir}")
     return 0
