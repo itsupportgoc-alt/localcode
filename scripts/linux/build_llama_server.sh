@@ -64,12 +64,16 @@ cmake --build "$BUILD_DIR" --config Release --target llama-server llama-bench ll
 OUT="$BUILD_DIR/bin"
 mkdir -p "$OUT"
 for name in llama-server llama-bench llama-cli; do
-  found="$(find "$BUILD_DIR" -type f -name "$name" -not -path "$OUT/*" -print -quit)"
-  if [ -z "$found" ]; then
-    echo "build finished but $name is missing" >&2
-    exit 1
+  # llama.cpp already writes executables into $BUILD_DIR/bin, which is $OUT.
+  # Only go looking elsewhere when the binary is not there.
+  if [ ! -x "$OUT/$name" ]; then
+    found="$(find "$BUILD_DIR" -type f -name "$name" -print -quit)"
+    if [ -z "$found" ]; then
+      echo "build finished but $name is missing" >&2
+      exit 1
+    fi
+    cp -f "$found" "$OUT/$name"
   fi
-  cp -f "$found" "$OUT/$name"
   chmod +x "$OUT/$name"
 done
 
