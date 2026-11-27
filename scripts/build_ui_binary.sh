@@ -91,9 +91,17 @@ else
   esac
 fi
 file "$OUT" | grep -q "$EXPECT_ARCH" || { echo "unexpected architecture: $(file "$OUT")"; exit 1; }
-# The binary is committed to this repository, whose host rejects files of 100 MiB or more.
-SIZE="$(stat -f %z "$OUT" 2>/dev/null || stat -c %s "$OUT")"
-[ "$SIZE" -lt 104857600 ] || { echo "UI binary is $SIZE bytes; it must stay under 100 MiB"; exit 1; }
+# On macOS the binary is committed to this repository, whose host rejects files of
+# 100 MiB or more. Release builds do not commit it (it becomes a release asset,
+# limit 2 GiB), so they raise the ceiling with LOCALCODE_UI_MAX_BYTES.
+# wc -c is used because stat's -f/-c flags differ between BSD and GNU.
+SIZE="$(wc -c < "$OUT" | tr -d '[:space:]')"
+MAX_BYTES="${LOCALCODE_UI_MAX_BYTES:-104857600}"
+[ "$SIZE" -lt "$MAX_BYTES" ] || {
+  echo "UI binary is $SIZE bytes; the limit is $MAX_BYTES bytes";
+  echo "(set LOCALCODE_UI_MAX_BYTES higher for a build that is not committed)";
+  exit 1;
+}
 python3 "$ROOT/scripts/check_ui_paths.py" "$OUT"
 # shasum is a Perl script that some minimal Linux images omit; sha256sum is coreutils.
 sha256_of() {

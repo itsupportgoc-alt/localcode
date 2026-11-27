@@ -54,6 +54,10 @@ jobs:
           ldd --version | head -1
 
       - name: Build wheel, llama-server and localcode-ui
+        env:
+          # The UI binary is ~150 MiB; it is a release asset here, not a committed
+          # file, so the git-oriented 100 MiB ceiling does not apply.
+          LOCALCODE_UI_MAX_BYTES: "419430400"
         run: |
           chmod +x scripts/install_linux.sh scripts/linux/build_llama_server.sh scripts/build_ui_binary.sh
           scripts/install_linux.sh --artifacts-only
