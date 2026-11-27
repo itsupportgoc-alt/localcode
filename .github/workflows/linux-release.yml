@@ -46,6 +46,11 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Upgrade the packaging tools
+        # Ubuntu 22.04 ships pip 22.0.2; a modern pip plus a modern setuptools is
+        # what reads the PEP 621/639 metadata in pyproject.toml correctly.
+        run: python3 -m pip install --upgrade --disable-pip-version-check pip setuptools wheel
+
       - name: Report the toolchain
         run: |
           python3 --version

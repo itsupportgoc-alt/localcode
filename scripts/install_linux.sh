@@ -125,7 +125,14 @@ fi
 say "building the wheel"
 mkdir -p "$WHEEL_DIR"
 "$PYTHON" -m pip wheel --no-deps -w "$WHEEL_DIR" "$ROOT"
-WHEEL="$(ls -t "$WHEEL_DIR"/localcode-*.whl | head -1)"
+WHEEL="$(ls -t "$WHEEL_DIR"/localcode-*.whl 2>/dev/null | head -1 || true)"
+if [ -z "$WHEEL" ]; then
+  echo "error: the build produced no localcode wheel. Files in $WHEEL_DIR:" >&2
+  ls -1 "$WHEEL_DIR" >&2 || true
+  echo "An 'UNKNOWN-0.0.0' wheel means the build backend could not read" >&2
+  echo "[project] in pyproject.toml; upgrade setuptools (>=77) and retry." >&2
+  exit 1
+fi
 echo "wheel: $WHEEL"
 
 if [ "$ARTIFACTS_ONLY" -eq 1 ]; then

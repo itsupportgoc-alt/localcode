@@ -1,5 +1,7 @@
 [build-system]
-requires = ["setuptools>=69", "wheel", "cython>=3.0"]
+# license-files (PEP 639) needs setuptools 77+; an older build backend silently
+# drops the [project] table and builds an UNKNOWN-0.0.0 wheel.
+requires = ["setuptools>=77", "wheel", "cython>=3.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
