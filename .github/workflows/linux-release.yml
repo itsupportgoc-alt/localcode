@@ -34,8 +34,6 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: false
 
       - name: Install build dependencies
         run: |

@@ -47,7 +47,12 @@ research/
 # Build artifacts
 release-staging/
 wheelhouse/
+# Cython output from `LOCALCODE_WITH_CYTHON=1` (setup.py); generated, not source.
 *.c
+# ...but the vendored llama.cpp C sources are real source. Without these the
+# published tree cannot build llama-server: ggml needs vendor/hash/xxhash/xxhash.c
+# and the ggml-cpu kernels.
+!llama-cpp-turboquant/**/*.c
 *.so
 *.pyd
 *.pkg
